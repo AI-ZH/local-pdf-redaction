@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="300" viewBox="0 0 720 300" role="img" aria-label="PDF after true redaction">
+  <rect width="720" height="300" fill="#ffffff"/>
+  <text x="28" y="38" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#111827">After: underlying text is removed</text>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#111827">
+    <text x="28" y="82">Email:</text>
+    <text x="28" y="118">Phone:</text>
+    <text x="28" y="154">ID Card:</text>
+    <text x="28" y="190">Bank Card:</text>
+    <text x="28" y="226">Keyword:</text>
+    <text x="28" y="270" fill="#374151">Public text remains readable.</text>
+  </g>
+  <g fill="#000000">
+    <rect x="105" y="64" width="315" height="24" rx="2"/>
+    <rect x="112" y="100" width="235" height="24" rx="2"/>
+    <rect x="122" y="136" width="285" height="24" rx="2"/>
+    <rect x="132" y="172" width="285" height="24" rx="2"/>
+    <rect x="122" y="208" width="315" height="24" rx="2"/>
+  </g>
+</svg>

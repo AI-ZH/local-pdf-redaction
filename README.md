@@ -1,0 +1,212 @@
+# Local PDF Redaction
+
+[简体中文](./README.zh-CN.md) | English
+
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
+[![Local-first](https://img.shields.io/badge/data-local--first-purple)]()
+
+**Permanently remove sensitive text from PDFs — not just draw black boxes over it.**
+
+A black rectangle can hide text visually, but the original characters may still remain in the PDF text layer and can be copied, searched, indexed, or extracted. Local PDF Redaction uses PyMuPDF redaction annotations to remove the underlying text, black out affected page pixels, clean document metadata, and produce a machine-readable report.
+
+> ⚠️ This is an early-stage tool. It helps automate redaction but does not guarantee legal compliance or perfect detection. Always manually review the output before sharing a document.
+
+## Before / After
+
+The sample below is generated from entirely synthetic data.
+
+| Before | After |
+|---|---|
+| <img src="./docs/demo-before.svg" alt="PDF before redaction" width="520"> | <img src="./docs/demo-after.svg" alt="PDF after true redaction" width="520"> |
+
+## Features
+
+- **True text-layer redaction**: removes matched text instead of merely covering it.
+- **Local-first processing**: files do not need to be uploaded to a third-party API.
+- **Built-in detectors**:
+  - Email addresses
+  - Chinese mainland mobile numbers, including optional `+86`
+  - Chinese resident identity card numbers with checksum validation
+  - Bank/payment card numbers validated by the Luhn algorithm
+  - Optional IPv4 addresses and URLs containing embedded credentials
+- **Custom keywords**: redact project codenames, names, case numbers, or any literal term.
+- **Masked JSON reports**: reports contain counts and masked examples, not raw secrets.
+- **Metadata cleanup**: clears common document metadata and XMP metadata.
+- **Multilingual CLI**: `English`, `简体中文`, `Español`, `Français`, `العربية`, `Русский`, `Português`.
+- **Safe output handling**: refuses to overwrite the input file and requires `--force` to replace an existing output.
+- **Automated tests**: includes text-extraction verification after redaction.
+
+## Supported interface languages
+
+| Code | Language |
+|---|---|
+| `en` | English |
+| `zh-CN` | 简体中文 |
+| `es` | Español |
+| `fr` | Français |
+| `ar` | العربية |
+| `ru` | Русский |
+| `pt` | Português |
+
+The interface language can be selected with `--lang` or the `PDF_REDACT_LANG` environment variable. PII detection rules are region- and format-specific; the current built-in pack focuses on common global identifiers plus Chinese phone, ID-card, and bank-card formats. Additional country rule packs are planned.
+
+## Installation
+
+### Windows PowerShell
+
+```powershell
+git clone https://github.com/AI-ZH/local-pdf-redaction.git
+cd local-pdf-redaction
+
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e .
+```
+
+### macOS / Linux
+
+```bash
+git clone https://github.com/AI-ZH/local-pdf-redaction.git
+cd local-pdf-redaction
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+```
+
+## Quick start
+
+Generate the synthetic sample:
+
+```bash
+python examples/create_sample.py
+```
+
+Run redaction in Chinese:
+
+```bash
+pdf-redact examples/sample-sensitive.pdf \
+  -o examples/sample-redacted.pdf \
+  --lang zh-CN \
+  --keyword PROJECT-ALPHA-2026 \
+  --report examples/redaction-report.json \
+  --force
+```
+
+Dry run without writing a PDF:
+
+```bash
+pdf-redact input.pdf --dry-run --lang en
+```
+
+Enable every built-in detector:
+
+```bash
+pdf-redact input.pdf -o output.pdf --rules all
+```
+
+Use a keywords file:
+
+```bash
+pdf-redact input.pdf \
+  -o output.pdf \
+  --keywords-file keywords.txt \
+  --report report.json
+```
+
+`keywords.txt` is a UTF-8 text file with one term per line. Lines starting with `#` are treated as comments.
+
+## CLI options
+
+```text
+pdf-redact INPUT -o OUTPUT [options]
+
+--rules LIST          Comma-separated rules, or "all".
+--lang CODE           en, zh-CN, es, fr, ar, ru, pt, or auto.
+--keyword TEXT        Additional literal keyword; repeatable.
+--keywords-file FILE  UTF-8 file containing keywords.
+--report FILE         Write a JSON redaction report.
+--dry-run             Scan only; do not write an output PDF.
+--force               Overwrite an existing output file.
+--list-rules          Show available detectors.
+--version             Show the version.
+```
+
+Default rules:
+
+```text
+email, phone_cn, id_card_cn, bank_card
+```
+
+Optional rules:
+
+```text
+ipv4, url_credentials
+```
+
+## Report privacy
+
+The JSON report is designed to avoid creating a second leak. It stores:
+
+- input/output file paths;
+- page count and hit counts;
+- enabled rules;
+- warnings;
+- masked examples such as `a***@example.com`.
+
+It does **not** store the original matched ID numbers, card numbers, phone numbers, or custom keywords. If you need an internal mapping table, manage it separately and protect it like the original sensitive data.
+
+## How it works
+
+1. Extract page words and their coordinates with PyMuPDF.
+2. Run validated detectors and user keywords.
+3. Resolve overlapping matches by priority and match length.
+4. Add true redaction annotations over the affected word rectangles.
+5. Apply redactions, removing text and blacking out touched image pixels.
+6. Clear document metadata and save with garbage collection and compression.
+7. Verify the result by extracting text from the generated PDF in tests.
+
+## Current limitations
+
+- **Scanned PDFs and images**: v0.1 works best with text-based PDFs. Image-only scans require OCR, which is not bundled yet.
+- **Names and addresses**: these are context-dependent and prone to false positives; use `--keyword` for known terms.
+- **Embedded attachments**: text redaction does not delete file attachments. The tool reports detected attachments.
+- **Encrypted PDFs**: password-protected files must be decrypted first; password cracking is intentionally unsupported.
+- **No absolute guarantee**: PDF generators, embedded fonts, annotations, layers, and attachments can behave differently. Review the output and test extraction yourself.
+
+## Development
+
+Run tests:
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+```
+
+Run the CLI without installation:
+
+```bash
+PYTHONPATH=src python3 -m local_pdf_redaction --help
+```
+
+## Roadmap
+
+- [ ] OCR pipeline for scanned PDFs
+- [ ] Batch directory processing
+- [ ] More regional PII rule packs
+- [ ] Reusable redaction templates
+- [ ] Desktop drag-and-drop UI
+- [ ] DOCX and image input support
+- [ ] Optional local LLM-assisted named-entity review
+
+## Contributing
+
+Issues, detector rules, tests, translations, and documentation improvements are welcome. When adding a detector, include:
+
+1. a small valid positive sample;
+2. an invalid look-alike sample;
+3. a test proving the output text layer no longer contains the value.
+
+## License
+
+[MIT](./LICENSE)

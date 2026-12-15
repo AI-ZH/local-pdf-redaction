@@ -1,0 +1,210 @@
+# Local PDF Redaction（本地 PDF 真脱敏工具）
+
+[English](./README.md) | 简体中文
+
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
+[![本地处理](https://img.shields.io/badge/data-local--first-purple)]()
+
+**从 PDF 底层永久删除敏感文字，而不是只在文字上画一个黑框。**
+
+很多“PDF 脱敏”只是添加黑色矩形覆盖视觉内容，但原始文字仍保留在 PDF 文本层中，可以被复制、搜索、索引或重新提取。Local PDF Redaction 基于 PyMuPDF 的 redaction 能力，真正删除底层文本、处理受影响的页面像素、清理文档元数据，并生成 JSON 处理报告。
+
+> ⚠️ 当前版本仍处于早期阶段。工具可以提高处理效率，但不保证满足所有法律或合规要求；正式对外提供文件前，请务必人工复核。
+
+## 脱敏前后对比
+
+以下示例数据均为程序生成的虚构信息。
+
+| 脱敏前 | 脱敏后 |
+|---|---|
+| <img src="./docs/demo-before.svg" alt="脱敏前 PDF" width="520"> | <img src="./docs/demo-after.svg" alt="脱敏后 PDF" width="520"> |
+
+## 功能特性
+
+- **真正删除文本层**：不是简单添加黑色遮盖框。
+- **本地优先**：文件无需上传到第三方服务。
+- **内置检测规则**：
+  - 电子邮箱；
+  - 中国大陆手机号，支持可选 `+86` 前缀；
+  - 带校验位验证的居民身份证号；
+  - 通过 Luhn 校验的银行卡/支付卡号；
+  - 可选的 IPv4 地址、带账号密码的 URL。
+- **自定义关键词**：支持项目代号、姓名、案号、合同编号等精确文本。
+- **脱敏报告**：JSON 报告只包含命中数量和掩码示例，不保存原始敏感值。
+- **元数据清理**：清理常见文档属性和 XMP 元数据。
+- **多语言命令行**：支持英语、简体中文、西班牙语、法语、阿拉伯语、俄语、葡萄牙语。
+- **安全写入**：禁止输出路径覆盖输入文件；覆盖已有输出需要显式添加 `--force`。
+- **自动化测试**：测试会重新提取输出 PDF 文本，验证敏感内容确实不存在。
+
+## 支持的界面语言
+
+| 参数 | 语言 |
+|---|---|
+| `en` | English |
+| `zh-CN` | 简体中文 |
+| `es` | Español |
+| `fr` | Français |
+| `ar` | العربية |
+| `ru` | Русский |
+| `pt` | Português |
+
+可通过 `--lang` 参数或 `PDF_REDACT_LANG` 环境变量切换界面语言。敏感信息规则具有明显的国家和格式差异；当前内置规则优先支持通用标识以及中国手机号、身份证号、银行卡号，后续可扩展更多国家和地区规则包。
+
+## 安装方法
+
+### Windows PowerShell
+
+```powershell
+git clone https://github.com/AI-ZH/local-pdf-redaction.git
+cd local-pdf-redaction
+
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e .
+```
+
+### macOS / Linux
+
+```bash
+git clone https://github.com/AI-ZH/local-pdf-redaction.git
+cd local-pdf-redaction
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+```
+
+## 快速开始
+
+生成虚构示例 PDF：
+
+```bash
+python examples/create_sample.py
+```
+
+执行中文脱敏：
+
+```bash
+pdf-redact examples/sample-sensitive.pdf \
+  -o examples/sample-redacted.pdf \
+  --lang zh-CN \
+  --keyword PROJECT-ALPHA-2026 \
+  --report examples/redaction-report.json \
+  --force
+```
+
+只扫描、不生成新 PDF：
+
+```bash
+pdf-redact input.pdf --dry-run --lang zh-CN
+```
+
+启用全部内置规则：
+
+```bash
+pdf-redact input.pdf -o output.pdf --rules all
+```
+
+从文件加载关键词：
+
+```bash
+pdf-redact input.pdf \
+  -o output.pdf \
+  --keywords-file keywords.txt \
+  --report report.json
+```
+
+`keywords.txt` 使用 UTF-8 编码，每行一个关键词；以 `#` 开头的行作为注释。
+
+## 命令参数
+
+```text
+pdf-redact 输入.pdf -o 输出.pdf [选项]
+
+--rules LIST          逗号分隔的规则名，或使用 all。
+--lang CODE           en、zh-CN、es、fr、ar、ru、pt 或 auto。
+--keyword TEXT        额外脱敏关键词，可重复传入。
+--keywords-file FILE  UTF-8 关键词文件。
+--report FILE         输出 JSON 报告路径。
+--dry-run             仅扫描，不写入脱敏 PDF。
+--force               覆盖已存在的输出文件。
+--list-rules          查看全部检测规则。
+--version             显示版本号。
+```
+
+默认启用规则：
+
+```text
+email, phone_cn, id_card_cn, bank_card
+```
+
+可选规则：
+
+```text
+ipv4, url_credentials
+```
+
+## 报告隐私设计
+
+JSON 报告不应成为第二份泄露源，因此只记录：
+
+- 输入/输出路径；
+- 页数和命中数量；
+- 启用的规则；
+- 扫描件、附件等警告；
+- 掩码示例，例如 `z***@example.com`。
+
+报告不会保存原始身份证号、银行卡号、手机号或自定义关键词。如果业务上需要保留“原文—脱敏值”映射表，请将其作为独立敏感文件加密保存。
+
+## 实现原理
+
+1. 使用 PyMuPDF 提取每个页面的文字和坐标。
+2. 执行带校验器的正则规则和用户关键词匹配。
+3. 按优先级、匹配长度处理重叠命中。
+4. 在对应文字区域添加真正的 redaction 标注。
+5. 应用 redaction，删除文本并处理相交的图片像素。
+6. 清空文档元数据，使用垃圾回收和压缩参数另存。
+7. 自动化测试重新提取输出 PDF 文本，确认敏感值不存在。
+
+## 当前限制
+
+- **扫描件和图片 PDF**：v0.1 最适合可复制文本的 PDF；纯图片扫描件需要 OCR，当前尚未内置。
+- **姓名和地址**：这类信息依赖上下文且容易误判，建议通过 `--keyword` 提供已知姓名、地址或编号。
+- **嵌入附件**：正文脱敏不会自动删除 PDF 附件；工具会报告检测到的附件数量。
+- **加密 PDF**：需要先自行解密，本工具不提供密码破解。
+- **不提供绝对保证**：不同 PDF 生成器可能包含隐藏图层、注释、附件、嵌入字体或特殊结构。正式分发前请人工复核并自行验证文本提取结果。
+
+## 开发测试
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+```
+
+不安装命令直接运行：
+
+```bash
+PYTHONPATH=src python3 -m local_pdf_redaction --help
+```
+
+## 后续路线
+
+- [ ] 扫描件 OCR 流程
+- [ ] 文件夹批量处理
+- [ ] 更多国家/地区 PII 规则包
+- [ ] 可复用脱敏模板
+- [ ] 桌面拖拽界面
+- [ ] 支持 DOCX 和图片输入
+- [ ] 可选的本地大模型实体复核
+
+## 参与贡献
+
+欢迎提交检测规则、测试、翻译、文档改进和 Issue。新增检测规则时建议同时提供：
+
+1. 应命中的有效样例；
+2. 不应命中的相似无效样例；
+3. 验证输出 PDF 文本层已删除该值的测试。
+
+## 开源协议
+
+[MIT](./LICENSE)
