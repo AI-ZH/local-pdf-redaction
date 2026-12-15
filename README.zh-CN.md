@@ -12,6 +12,10 @@
 
 > ⚠️ 当前版本仍处于早期阶段。工具可以提高处理效率，但不保证满足所有法律或合规要求；正式对外提供文件前，请务必人工复核。
 
+## 终端演示
+
+![终端演示：扫描并脱敏合成 PDF](./docs/demo-terminal.gif)
+
 ## 脱敏前后对比
 
 以下示例数据均为程序生成的虚构信息。
@@ -23,6 +27,7 @@
 ## 功能特性
 
 - **真正删除文本层**：不是简单添加黑色遮盖框。
+- **扫描件 OCR**：可选接入 Tesseract，对纯图片/扫描页面进行识别并处理对应图像像素。
 - **本地优先**：文件无需上传到第三方服务。
 - **内置检测规则**：
   - 电子邮箱；
@@ -75,6 +80,16 @@ source .venv/bin/activate
 pip install -e .
 ```
 
+OCR 为可选能力，需要在系统中安装 Tesseract：
+
+```bash
+# Debian/Ubuntu，并安装简体中文语言包
+sudo apt install tesseract-ocr tesseract-ocr-chi-sim
+
+# macOS
+brew install tesseract tesseract-lang
+```
+
 ## 快速开始
 
 生成虚构示例 PDF：
@@ -117,6 +132,18 @@ pdf-redact input.pdf \
 
 `keywords.txt` 使用 UTF-8 编码，每行一个关键词；以 `#` 开头的行作为注释。
 
+对扫描件/纯图片 PDF 启用 OCR：
+
+```bash
+pdf-redact scanned.pdf \
+  -o scanned-redacted.pdf \
+  --ocr \
+  --ocr-lang eng+chi_sim \
+  --ocr-dpi 300
+```
+
+只有在页面本身已有文本层、但你仍希望强制 OCR 时，才需要添加 `--ocr-all-pages`。
+
 ## 命令参数
 
 ```text
@@ -127,6 +154,10 @@ pdf-redact 输入.pdf -o 输出.pdf [选项]
 --keyword TEXT        额外脱敏关键词，可重复传入。
 --keywords-file FILE  UTF-8 关键词文件。
 --report FILE         输出 JSON 报告路径。
+--ocr                 对扫描件/纯图片页面启用 OCR。
+--ocr-lang CODE       Tesseract 语言，例如 eng 或 eng+chi_sim。
+--ocr-dpi DPI         OCR 渲染 DPI，默认 300。
+--ocr-all-pages       对所有页面执行 OCR，而不仅是判定为扫描件的页面。
 --dry-run             仅扫描，不写入脱敏 PDF。
 --force               覆盖已存在的输出文件。
 --list-rules          查看全部检测规则。
@@ -159,7 +190,7 @@ JSON 报告不应成为第二份泄露源，因此只记录：
 
 ## 实现原理
 
-1. 使用 PyMuPDF 提取每个页面的文字和坐标。
+1. 使用 PyMuPDF 提取文字和坐标；扫描页可选用 Tesseract OCR。
 2. 执行带校验器的正则规则和用户关键词匹配。
 3. 按优先级、匹配长度处理重叠命中。
 4. 在对应文字区域添加真正的 redaction 标注。
@@ -169,7 +200,7 @@ JSON 报告不应成为第二份泄露源，因此只记录：
 
 ## 当前限制
 
-- **扫描件和图片 PDF**：v0.1 最适合可复制文本的 PDF；纯图片扫描件需要 OCR，当前尚未内置。
+- **OCR 准确率限制**：扫描质量、页面旋转、语言包和 DPI 都会影响识别效果；OCR 漏检仍可能导致敏感像素残留，扫描件输出必须人工复核。
 - **姓名和地址**：这类信息依赖上下文且容易误判，建议通过 `--keyword` 提供已知姓名、地址或编号。
 - **嵌入附件**：正文脱敏不会自动删除 PDF 附件；工具会报告检测到的附件数量。
 - **加密 PDF**：需要先自行解密，本工具不提供密码破解。
@@ -189,7 +220,7 @@ PYTHONPATH=src python3 -m local_pdf_redaction --help
 
 ## 后续路线
 
-- [ ] 扫描件 OCR 流程
+- [ ] OCR 版面分析与更多语言包优化
 - [ ] 文件夹批量处理
 - [ ] 更多国家/地区 PII 规则包
 - [ ] 可复用脱敏模板

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -10,7 +11,7 @@ import pymupdf
 
 from local_pdf_redaction.cli import main
 from local_pdf_redaction.patterns import detect_matches
-from local_pdf_redaction.redactor import redact_pdf
+from local_pdf_redaction.redactor import OCRError, redact_pdf, scan_pdf
 
 
 CN_ID_WEIGHTS = (7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
@@ -72,6 +73,79 @@ class RedactorTest(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.temp_dir.cleanup()
+
+    def make_image_only_pdf(self) -> Path:
+        scanned_path = self.dir / "scanned.pdf"
+        with pymupdf.open(self.input_pdf) as source:
+            image_pdf = pymupdf.open()
+            for page in source:
+                pixmap = page.get_pixmap(dpi=300)
+                image_page = image_pdf.new_page(
+                    width=page.rect.width,
+                    height=page.rect.height,
+                )
+                image_page.insert_image(
+                    image_page.rect,
+                    stream=pixmap.tobytes("png"),
+                )
+            image_pdf.save(scanned_path)
+            image_pdf.close()
+        return scanned_path
+
+    def test_scanned_pdf_warns_without_ocr(self) -> None:
+        scanned_path = self.make_image_only_pdf()
+        report = scan_pdf(scanned_path, ["email", "phone_cn"])
+        self.assertTrue(
+            any(
+                warning.startswith("scanned_or_image_page:")
+                for warning in report["warnings"]
+            )
+        )
+
+    @unittest.skipUnless(shutil.which("tesseract"), "Tesseract is not installed")
+    def test_scanned_pdf_ocr_redacts_image_pixels(self) -> None:
+        scanned_path = self.make_image_only_pdf()
+        output_path = self.dir / "scanned-redacted.pdf"
+
+        try:
+            report = scan_pdf(
+                scanned_path,
+                ["email", "phone_cn"],
+                ocr=True,
+                ocr_language="eng",
+                ocr_dpi=300,
+            )
+        except OCRError as exc:
+            self.skipTest(f"OCR runtime unavailable: {exc}")
+
+        self.assertGreaterEqual(report["total_hits"], 2)
+        self.assertTrue(
+            any(
+                warning.startswith("ocr_used:")
+                for warning in report["warnings"]
+            )
+        )
+
+        redact_pdf(
+            scanned_path,
+            output_path,
+            ["email", "phone_cn"],
+            ocr=True,
+            ocr_language="eng",
+            ocr_dpi=300,
+        )
+
+        with pymupdf.open(output_path) as doc:
+            page = doc[0]
+            textpage = page.get_textpage_ocr(
+                language="eng",
+                dpi=300,
+                full=True,
+            )
+            ocr_text = page.get_text(textpage=textpage)
+
+        self.assertNotIn(self.email, ocr_text)
+        self.assertNotIn(self.phone, ocr_text)
 
     def test_true_redaction_removes_text_layer(self) -> None:
         report = redact_pdf(

@@ -22,12 +22,17 @@ class EncryptedPDFError(PDFRedactorError):
     pass
 
 
+class OCRError(PDFRedactorError):
+    pass
+
+
 @dataclass
 class ScanResult:
     page_reports: list[dict[str, Any]] = field(default_factory=list)
     targets: dict[int, list[pymupdf.Rect]] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     page_count: int = 0
+    ocr: dict[str, Any] = field(default_factory=dict)
 
     @property
     def total_hits(self) -> int:
@@ -55,6 +60,46 @@ def _page_text_and_word_spans(
         end = cursor
         spans.append((start, end, pymupdf.Rect(x0, y0, x1, y1)))
 
+        parts.append(" ")
+        cursor += 1
+
+    return "".join(parts), spans
+
+
+def _ocr_text_and_word_spans(
+    page: pymupdf.Page,
+    language: str,
+    dpi: int,
+) -> tuple[str, list[tuple[int, int, pymupdf.Rect]]]:
+    """Run OCR and return recognized words with PDF-point coordinates."""
+    if dpi < 72 or dpi > 600:
+        raise OCRError("OCR DPI must be between 72 and 600")
+
+    try:
+        textpage = page.get_textpage_ocr(
+            language=language,
+            dpi=dpi,
+            full=True,
+        )
+        words = page.get_text("words", textpage=textpage)
+    except OCRError:
+        raise
+    except Exception as exc:
+        raise OCRError(
+            f"Tesseract language={language!r}, dpi={dpi}: {exc}"
+        ) from exc
+
+    parts: list[str] = []
+    spans: list[tuple[int, int, pymupdf.Rect]] = []
+    cursor = 0
+
+    for word_info in words:
+        x0, y0, x1, y1, word = word_info[:5]
+        start = cursor
+        parts.append(word)
+        cursor += len(word)
+        end = cursor
+        spans.append((start, end, pymupdf.Rect(x0, y0, x1, y1)))
         parts.append(" ")
         cursor += 1
 
@@ -98,14 +143,40 @@ def analyze_document(
     doc: pymupdf.Document,
     rules: Iterable[str],
     keywords: Iterable[str] | None = None,
+    ocr: bool = False,
+    ocr_language: str = "eng",
+    ocr_dpi: int = 300,
+    ocr_all_pages: bool = False,
 ) -> ScanResult:
     if doc.needs_pass:
         raise EncryptedPDFError("encrypted PDF")
 
-    result = ScanResult(page_count=doc.page_count)
+    result = ScanResult(
+        page_count=doc.page_count,
+        ocr={
+            "enabled": ocr,
+            "engine": "tesseract" if ocr else None,
+            "language": ocr_language if ocr else None,
+            "dpi": ocr_dpi if ocr else None,
+            "all_pages": ocr_all_pages if ocr else False,
+        },
+    )
 
     for page_index, page in enumerate(doc):
-        text, spans = _page_text_and_word_spans(page)
+        native_text, native_spans = _page_text_and_word_spans(page)
+        is_scanned = (
+            len(native_text.strip()) < 20 and bool(page.get_images(full=True))
+        )
+        used_ocr = False
+
+        if ocr and (ocr_all_pages or is_scanned):
+            text, spans = _ocr_text_and_word_spans(
+                page, ocr_language, ocr_dpi
+            )
+            used_ocr = True
+        else:
+            text, spans = native_text, native_spans
+
         matches = detect_matches(text, rules, keywords)
 
         hits_by_rule: dict[str, int] = {}
@@ -134,8 +205,9 @@ def analyze_document(
             }
         )
 
-        stripped_text = text.strip()
-        if len(stripped_text) < 20 and page.get_images(full=True):
+        if used_ocr:
+            result.warnings.append(f"ocr_used:{page_index + 1}")
+        elif is_scanned:
             result.warnings.append(
                 f"scanned_or_image_page:{page_index + 1}"
             )
@@ -198,6 +270,7 @@ def build_report(
         "pages": result.page_count,
         "total_hits": result.total_hits,
         "rules": rules,
+        "ocr": result.ocr,
         "warnings": result.warnings,
         "pages_detail": result.page_reports,
     }
@@ -215,12 +288,24 @@ def scan_pdf(
     rules: list[str],
     keywords: list[str] | None = None,
     language: str | None = None,
+    ocr: bool = False,
+    ocr_language: str = "eng",
+    ocr_dpi: int = 300,
+    ocr_all_pages: bool = False,
 ) -> dict[str, Any]:
     try:
         with pymupdf.open(input_path) as doc:
-            result = analyze_document(doc, rules, keywords)
+            result = analyze_document(
+                doc,
+                rules,
+                keywords,
+                ocr=ocr,
+                ocr_language=ocr_language,
+                ocr_dpi=ocr_dpi,
+                ocr_all_pages=ocr_all_pages,
+            )
             return build_report(input_path, result, rules, language=language)
-    except EncryptedPDFError:
+    except (EncryptedPDFError, OCRError):
         raise
     except Exception as exc:
         raise PDFRedactorError(str(exc)) from exc
@@ -232,6 +317,10 @@ def redact_pdf(
     rules: list[str],
     keywords: list[str] | None = None,
     language: str | None = None,
+    ocr: bool = False,
+    ocr_language: str = "eng",
+    ocr_dpi: int = 300,
+    ocr_all_pages: bool = False,
 ) -> dict[str, Any]:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -245,7 +334,15 @@ def redact_pdf(
         if doc.needs_pass:
             raise EncryptedPDFError("encrypted PDF")
 
-        result = analyze_document(doc, rules, keywords)
+        result = analyze_document(
+            doc,
+            rules,
+            keywords,
+            ocr=ocr,
+            ocr_language=ocr_language,
+            ocr_dpi=ocr_dpi,
+            ocr_all_pages=ocr_all_pages,
+        )
         _apply_true_redactions(doc, result.targets)
         _scrub_metadata(doc)
 

@@ -12,6 +12,10 @@ A black rectangle can hide text visually, but the original characters may still 
 
 > ⚠️ This is an early-stage tool. It helps automate redaction but does not guarantee legal compliance or perfect detection. Always manually review the output before sharing a document.
 
+## Terminal demo
+
+![Terminal demo: scan and redact a synthetic PDF](./docs/demo-terminal.gif)
+
 ## Before / After
 
 The sample below is generated from entirely synthetic data.
@@ -23,6 +27,7 @@ The sample below is generated from entirely synthetic data.
 ## Features
 
 - **True text-layer redaction**: removes matched text instead of merely covering it.
+- **Optional scanned-PDF OCR**: use Tesseract to detect and redact text in image-only pages.
 - **Local-first processing**: files do not need to be uploaded to a third-party API.
 - **Built-in detectors**:
   - Email addresses
@@ -75,6 +80,16 @@ source .venv/bin/activate
 pip install -e .
 ```
 
+OCR is optional and requires a system Tesseract installation:
+
+```bash
+# Debian/Ubuntu, including Simplified Chinese data
+sudo apt install tesseract-ocr tesseract-ocr-chi-sim
+
+# macOS
+brew install tesseract tesseract-lang
+```
+
 ## Quick start
 
 Generate the synthetic sample:
@@ -117,6 +132,18 @@ pdf-redact input.pdf \
 
 `keywords.txt` is a UTF-8 text file with one term per line. Lines starting with `#` are treated as comments.
 
+Redact a scanned/image-only PDF with OCR:
+
+```bash
+pdf-redact scanned.pdf \
+  -o scanned-redacted.pdf \
+  --ocr \
+  --ocr-lang eng+chi_sim \
+  --ocr-dpi 300
+```
+
+Use `--ocr-all-pages` only when you want OCR even on pages that already have a native text layer.
+
 ## CLI options
 
 ```text
@@ -127,6 +154,10 @@ pdf-redact INPUT -o OUTPUT [options]
 --keyword TEXT        Additional literal keyword; repeatable.
 --keywords-file FILE  UTF-8 file containing keywords.
 --report FILE         Write a JSON redaction report.
+--ocr                 Enable OCR for scanned/image-only pages.
+--ocr-lang CODE       Tesseract language(s), e.g. eng or eng+chi_sim.
+--ocr-dpi DPI         OCR render DPI (default: 300).
+--ocr-all-pages       OCR every page instead of only detected scans.
 --dry-run             Scan only; do not write an output PDF.
 --force               Overwrite an existing output file.
 --list-rules          Show available detectors.
@@ -159,7 +190,7 @@ It does **not** store the original matched ID numbers, card numbers, phone numbe
 
 ## How it works
 
-1. Extract page words and their coordinates with PyMuPDF.
+1. Extract page words and coordinates, optionally using Tesseract OCR for scanned pages.
 2. Run validated detectors and user keywords.
 3. Resolve overlapping matches by priority and match length.
 4. Add true redaction annotations over the affected word rectangles.
@@ -169,7 +200,7 @@ It does **not** store the original matched ID numbers, card numbers, phone numbe
 
 ## Current limitations
 
-- **Scanned PDFs and images**: v0.1 works best with text-based PDFs. Image-only scans require OCR, which is not bundled yet.
+- **OCR accuracy**: scanned-page detection depends on image quality, rotation, language data, and DPI. OCR misses can still leave sensitive pixels visible, so manually review scanned output.
 - **Names and addresses**: these are context-dependent and prone to false positives; use `--keyword` for known terms.
 - **Embedded attachments**: text redaction does not delete file attachments. The tool reports detected attachments.
 - **Encrypted PDFs**: password-protected files must be decrypted first; password cracking is intentionally unsupported.
@@ -191,7 +222,7 @@ PYTHONPATH=src python3 -m local_pdf_redaction --help
 
 ## Roadmap
 
-- [ ] OCR pipeline for scanned PDFs
+- [ ] OCR layout and language-pack improvements
 - [ ] Batch directory processing
 - [ ] More regional PII rule packs
 - [ ] Reusable redaction templates

@@ -12,6 +12,7 @@ from .i18n import SUPPORTED_LANGUAGES, Translator, detect_language_from_argv
 from .patterns import ALL_RULES, DEFAULT_RULES
 from .redactor import (
     EncryptedPDFError,
+    OCRError,
     PDFRedactorError,
     redact_pdf,
     scan_pdf,
@@ -64,6 +65,27 @@ def _build_parser(translator: Translator) -> argparse.ArgumentParser:
     )
     parser.add_argument("--report", help=translator.get("arg_report"))
     parser.add_argument(
+        "--ocr",
+        action="store_true",
+        help=translator.get("arg_ocr"),
+    )
+    parser.add_argument(
+        "--ocr-lang",
+        default="eng",
+        help=translator.get("arg_ocr_lang"),
+    )
+    parser.add_argument(
+        "--ocr-dpi",
+        type=int,
+        default=300,
+        help=translator.get("arg_ocr_dpi"),
+    )
+    parser.add_argument(
+        "--ocr-all-pages",
+        action="store_true",
+        help=translator.get("arg_ocr_all_pages"),
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help=translator.get("arg_dry_run"),
@@ -89,7 +111,10 @@ def _build_parser(translator: Translator) -> argparse.ArgumentParser:
 
 def _print_warnings(warnings: Sequence[str], translator: Translator) -> None:
     for warning in warnings:
-        if warning.startswith("scanned_or_image_page:"):
+        if warning.startswith("ocr_used:"):
+            page = warning.split(":", 1)[1]
+            print(f"[i] {translator.get('msg_ocr_page', page=page)}")
+        elif warning.startswith("scanned_or_image_page:"):
             page = warning.split(":", 1)[1]
             print(f"[!] {translator.get('warn_scanned_page', page=page)}")
         elif warning.startswith("embedded_attachments:"):
@@ -166,8 +191,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(translator.get("msg_scanning", path=input_path))
 
     try:
+        ocr_options = {
+            "ocr": args.ocr,
+            "ocr_language": args.ocr_lang,
+            "ocr_dpi": args.ocr_dpi,
+            "ocr_all_pages": args.ocr_all_pages,
+        }
         if args.dry_run:
-            report = scan_pdf(input_path, rules, keywords, translator.language)
+            report = scan_pdf(
+                input_path,
+                rules,
+                keywords,
+                translator.language,
+                **ocr_options,
+            )
         else:
             assert output_path is not None
             report = redact_pdf(
@@ -176,10 +213,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                 rules,
                 keywords,
                 translator.language,
+                **ocr_options,
             )
     except EncryptedPDFError:
         print(translator.get("err_encrypted"), file=sys.stderr)
         return 3
+    except OCRError as exc:
+        print(
+            translator.get("err_ocr_failed", error=str(exc)),
+            file=sys.stderr,
+        )
+        return 4
     except PDFRedactorError as exc:
         print(translator.get("err_invalid_pdf", path=input_path), file=sys.stderr)
         if str(exc):
