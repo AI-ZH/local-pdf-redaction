@@ -373,7 +373,7 @@
             <span class="gradient-text" data-i18n="hero_title_2">而不只是画黑框。</span>
           </h1>
           <p class="lead" data-i18n="hero_lead">
-            Local PDF Redaction 是面向法律科技、合规和隐私场景的命令行工具：删除文本层、处理相交图片像素、清理元数据，并生成不含原始敏感值的掩码报告。
+            Local PDF Redaction 是本地优先的 PDF 脱敏工具：删除文本层、处理相交图片像素、清理元数据，并生成不含原始敏感值的掩码报告。适合处理含个人信息、客户资料、证件扫描件或内部编号的 PDF。
           </p>
           <div class="hero-cta">
             <a class="btn btn-primary" href="studio.html">
@@ -537,7 +537,7 @@ pdf-redact examples/sample-sensitive.pdf \
           <div class="panel">
             <div class="warning">
               <strong data-i18n="warning_title">使用前请人工复核</strong>
-              <p data-i18n="warning_desc">OCR 准确率受扫描质量、旋转、语言包、DPI 和版式影响。工具可以提高效率，但不能保证识别全部内容，也不构成法律合规意见。正式分发前请检查输出 PDF、复制文本和元数据。</p>
+              <p data-i18n="warning_desc">OCR 准确率受扫描质量、旋转、语言包、DPI 和版式影响。工具可以提高效率，但不能保证识别全部内容，也不替代人工复核。正式分发前请检查输出 PDF、复制文本和元数据。</p>
             </div>
             <h3 style="margin-top:24px" data-i18n="report_title">报告不会成为第二份泄露源</h3>
             <p data-i18n="report_desc">JSON 报告只保存路径、页数、规则、警告、命中数量和掩码示例。原始匹配值不会写入报告；内部映射表应作为独立敏感数据保护。</p>
@@ -586,7 +586,7 @@ pdf-redact examples/sample-sensitive.pdf \
         nav_demo: "演示", nav_features: "功能", nav_quickstart: "快速开始", nav_web: "网页版", nav_ocr: "OCR", nav_github: "GitHub",
         hero_pill: "开源 · 本地优先 · 真脱敏",
         hero_title_1: "删掉 PDF 底层文字，", hero_title_2: "而不只是画黑框。",
-        hero_lead: "Local PDF Redaction 是面向法律科技、合规和隐私场景的命令行工具：删除文本层、处理相交图片像素、清理元数据，并生成不含原始敏感值的掩码报告。",
+        hero_lead: "Local PDF Redaction 是本地优先的 PDF 脱敏工具：删除文本层、处理相交图片像素、清理元数据，并生成不含原始敏感值的掩码报告。适合处理含个人信息、客户资料、证件扫描件或内部编号的 PDF。",
         cta_web: "在浏览器中脱敏", cta_github: "查看 GitHub 仓库", cta_desktop: "下载 Windows 桌面版", cta_start: "快速开始",
         hero_note: "AGPL-3.0-or-later · Python 3.10+ · 支持中文、英语、西班牙语、法语、阿拉伯语、俄语、葡萄牙语 CLI",
         stat_local: "本地处理，不上传文件", stat_langs: "种界面语言", stat_ocr: "扫描件可选识别",
@@ -604,7 +604,7 @@ pdf-redact examples/sample-sensitive.pdf \
         usage_title: "脱敏与试运行", usage_label_basic: "生成样例并脱敏", usage_label_dry: "只扫描，不写 PDF", usage_label_all: "启用全部规则",
         ocr_title: "扫描件和纯图片 PDF", ocr_desc: "当页面几乎没有可提取文本且包含页面图片时，工具会提示启用 OCR。识别坐标会进入同一套匹配和 redaction 流程。",
         ocr_l1: "使用 --ocr-lang 指定 Tesseract 语言。", ocr_l2: "使用 --ocr-dpi 平衡识别率与速度。", ocr_l3: "已有文本层的页面默认不重复 OCR；必要时使用 --ocr-all-pages。",
-        warning_title: "使用前请人工复核", warning_desc: "OCR 准确率受扫描质量、旋转、语言包、DPI 和版式影响。工具可以提高效率，但不能保证识别全部内容，也不构成法律合规意见。正式分发前请检查输出 PDF、复制文本和元数据。",
+        warning_title: "使用前请人工复核", warning_desc: "OCR 准确率受扫描质量、旋转、语言包、DPI 和版式影响。工具可以提高效率，但不能保证识别全部内容，也不替代人工复核。正式分发前请检查输出 PDF、复制文本和元数据。",
         report_title: "报告不会成为第二份泄露源", report_desc: "JSON 报告只保存路径、页数、规则、警告、命中数量和掩码示例。原始匹配值不会写入报告；内部映射表应作为独立敏感数据保护。",
         official_eyebrow: "官方网站", official_title: "本页就是项目官方网站。", official_desc: "由 GitHub Pages 从 main 分支的 docs 目录自动发布。",
         cta_star: "在 GitHub Star / Fork", cta_releases: "查看 Releases"
@@ -614,7 +614,7 @@ pdf-redact examples/sample-sensitive.pdf \
         nav_demo: "Demo", nav_features: "Features", nav_quickstart: "Quick start", nav_web: "Web Beta", nav_ocr: "OCR", nav_github: "GitHub",
         hero_pill: "Open source · Local-first · True redaction",
         hero_title_1: "Remove the underlying PDF text,", hero_title_2: "not just paint over it.",
-        hero_lead: "Local PDF Redaction is a command-line tool for legal-tech, compliance, and privacy workflows. It removes text-layer matches, processes touched image pixels, cleans metadata, and writes masked reports without raw secrets.",
+        hero_lead: "Local PDF Redaction is a local-first redaction tool. It removes text-layer matches, processes touched image pixels, cleans metadata, and writes masked reports without raw secrets — built for PDFs with personal data, customer records, ID scans, or internal code names.",
         cta_web: "Redact in your browser", cta_github: "Open GitHub repository", cta_desktop: "Download Windows app", cta_start: "Quick start",
         hero_note: "AGPL-3.0-or-later · Python 3.10+ · CLI in English, Simplified Chinese, Spanish, French, Arabic, Russian, and Portuguese",
         stat_local: "Files stay on your machine", stat_langs: "CLI languages", stat_ocr: "Optional scan OCR",
@@ -632,7 +632,7 @@ pdf-redact examples/sample-sensitive.pdf \
         usage_title: "Redact or dry-run", usage_label_basic: "Generate a sample and redact", usage_label_dry: "Scan without writing a PDF", usage_label_all: "Enable every detector",
         ocr_title: "Scanned and image-only PDFs", ocr_desc: "When a page has little extractable text and contains images, the CLI suggests OCR. Recognized coordinates enter the same matching and redaction pipeline.",
         ocr_l1: "Use --ocr-lang to select Tesseract languages.", ocr_l2: "Use --ocr-dpi to balance accuracy and speed.", ocr_l3: "Native text pages are not OCR'd again unless --ocr-all-pages is set.",
-        warning_title: "Always review output manually", warning_desc: "OCR accuracy depends on scan quality, rotation, language data, DPI, and layout. The tool improves efficiency but cannot guarantee complete detection or legal compliance. Inspect the PDF, copied text, and metadata before distribution.",
+        warning_title: "Always review output manually", warning_desc: "OCR accuracy depends on scan quality, rotation, language data, DPI, and layout. The tool improves efficiency but cannot guarantee complete detection. Inspect the PDF, copied text, and metadata before distribution.",
         report_title: "Reports should not become a second leak", report_desc: "JSON reports contain paths, page counts, rules, warnings, hit counts, and masked examples. Raw matches are never stored; protect any internal mapping table separately.",
         official_eyebrow: "Official website", official_title: "This is the project's official website.", official_desc: "Published automatically by GitHub Pages from the docs directory on main.",
         cta_star: "Star / Fork on GitHub", cta_releases: "View Releases"

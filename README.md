@@ -15,7 +15,7 @@
 
 A black rectangle can hide text visually, but the original characters may still remain in the PDF text layer and can be copied, searched, indexed, or extracted. Local PDF Redaction uses PyMuPDF redaction annotations to remove the underlying text, black out affected page pixels, clean document metadata, and produce a machine-readable report.
 
-> ⚠️ This is an early-stage tool. It helps automate redaction but does not guarantee legal compliance or perfect detection. Always manually review the output before sharing a document.
+> ⚠️ This is an early-stage tool. It helps automate redaction but does not guarantee perfect detection. Always manually review the output before sharing a document.
 
 ## Browser beta
 

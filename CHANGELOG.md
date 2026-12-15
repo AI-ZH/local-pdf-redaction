@@ -19,7 +19,7 @@
 
 ## 0.3.0
 
-- Added residual-content purge: embedded attachments, sensitive outline entries, annotations, credential links and form-field values are removed along with the text layer. `--keep-attachments` keeps attachments when legally required.
+- Added residual-content purge: embedded attachments, sensitive outline entries, annotations, credential links and form-field values are removed along with the text layer. `--keep-attachments` keeps attachments when your process requires it.
 - Reports now show residual cleanup counts and only file names (no absolute paths).
 - Fixed merged redaction rectangles for adjacent glyphs (tolerance-based chaining) and word extraction ordering for PDFs with out-of-order content streams.
 - Fixed Chinese ID validation for values with spaces and impossible calendar dates; IPv4 masking now keeps the network prefix.

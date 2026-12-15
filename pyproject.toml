@@ -11,11 +11,10 @@ requires-python = ">=3.10"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [{ name = "Local PDF Redaction Contributors" }]
-keywords = ["pdf", "redaction", "privacy", "pii", "gdpr", "legal-tech", "security"]
+keywords = ["pdf", "redaction", "privacy", "pii", "gdpr", "document-security", "security"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
-  "Intended Audience :: Legal Industry",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",
