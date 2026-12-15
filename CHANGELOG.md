@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- Added `--smoke-test` to `desktop_app.py`: the packaged app now probes its own Sidecar and exits with a status code, so a build that cannot boot is caught before release.
+- The Windows workflow now runs that smoke test against the freshly built exe before attaching it to a release.
+
 ## 0.3.1
 
 - Added `.github/workflows/windows-desktop.yml`: pushing a `v*` tag now builds the portable Windows executable on a GitHub-hosted runner and attaches the zip to that release.
