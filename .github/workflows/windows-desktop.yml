@@ -24,6 +24,13 @@ jobs:
         shell: pwsh
         run: ./scripts/build_windows.ps1
 
+      - name: Smoke test packaged exe
+        shell: pwsh
+        run: |
+          $proc = Start-Process -FilePath "dist\LocalPDFRedaction.exe" -ArgumentList "--smoke-test" -PassThru -Wait
+          Get-Content smoke.txt -ErrorAction SilentlyContinue
+          if ($proc.ExitCode -ne 0) { throw "smoke test failed with exit code $($proc.ExitCode)" }
+
       - name: Show artifacts
         shell: pwsh
         run: |

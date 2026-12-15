@@ -17,3 +17,4 @@ examples/redaction-report.json
 release-assets/
 *.spec
 .venv-build/
+smoke.txt
