@@ -35,12 +35,14 @@
   "err_same_output": "Input and output paths must differ to protect the original file.",
   "msg_ocr_page": "Page {page}: OCR text used for match positioning.",
   "warn_scanned_page": "Page {page} contains little extractable text and may be a scanned image. Install Tesseract and re-run with --ocr to redact image pixels.",
-  "warn_attachments": "The PDF contains {count} embedded attachment(s). Attachments are not removed by text redaction; review them separately." ,
+  "warn_attachments": "The PDF contains {count} embedded attachment(s). They are stripped when you run a real redaction; add --keep-attachments to keep them.",
   "rule_email": "Email addresses.",
   "rule_phone_cn": "Chinese mainland mobile phone numbers, including optional +86 prefix.",
   "rule_id_card_cn": "Chinese resident identity card numbers with checksum validation.",
   "rule_bank_card": "Bank/payment card numbers validated with the Luhn algorithm.",
   "rule_ipv4": "IPv4 addresses.",
   "rule_url_credentials": "URLs containing embedded usernames or passwords.",
-  "rule_keyword": "User-supplied literal keywords."
+  "rule_keyword": "User-supplied literal keywords.",
+  "arg_keep_attachments": "Keep embedded file attachments. By default they are removed, because an attachment can carry the original sensitive file.",
+  "msg_residual_cleanup": "Also cleaned outside the page text: {attachments} attachment(s), {outline} bookmark(s), {annotations} annotation(s), {links} link(s), {forms} form field(s)."
 }

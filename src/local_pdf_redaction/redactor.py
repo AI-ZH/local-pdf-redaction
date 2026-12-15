@@ -13,6 +13,7 @@ import pymupdf
 
 from . import __version__
 from .patterns import detect_matches, mask_value
+from .residual import ResidualReport, purge_residual_content, residual_summary
 
 
 class PDFRedactorError(Exception):
@@ -40,20 +41,15 @@ class ScanResult:
         return sum(page["hit_count"] for page in self.page_reports)
 
 
-def _page_text_and_word_spans(
-    page: pymupdf.Page,
+def _words_to_text_and_spans(
+    words: Iterable[tuple],
 ) -> tuple[str, list[tuple[int, int, pymupdf.Rect]]]:
-    """Build page text while retaining word bounding boxes.
-
-    PyMuPDF's get_text("words") returns coordinates for each extracted word.
-    Joining words with spaces lets detectors match values split by line breaks,
-    while the span map lets us locate every involved word rectangle.
-    """
+    """Join extracted words into one searchable string and keep their boxes."""
     parts: list[str] = []
     spans: list[tuple[int, int, pymupdf.Rect]] = []
     cursor = 0
 
-    for word_info in page.get_text("words"):
+    for word_info in words:
         x0, y0, x1, y1, word = word_info[:5]
         start = cursor
         parts.append(word)
@@ -65,6 +61,35 @@ def _page_text_and_word_spans(
         cursor += 1
 
     return "".join(parts), spans
+
+
+def _extract_words(page: pymupdf.Page, textpage: Any | None = None) -> list[tuple]:
+    """Extract words in reading order when the installed PyMuPDF supports it.
+
+    Out-of-order content streams otherwise produce scrambled text, which both
+    hides real hits and creates false ones across unrelated lines.
+    """
+
+    try:
+        if textpage is not None:
+            return page.get_text("words", textpage=textpage, sort=True)
+        return page.get_text("words", sort=True)
+    except Exception:
+        if textpage is not None:
+            return page.get_text("words", textpage=textpage)
+        return page.get_text("words")
+
+
+def _page_text_and_word_spans(
+    page: pymupdf.Page,
+) -> tuple[str, list[tuple[int, int, pymupdf.Rect]]]:
+    """Build page text while retaining word bounding boxes.
+
+    PyMuPDF's get_text("words") returns coordinates for each extracted word.
+    Joining words with spaces lets detectors match values split by line breaks,
+    while the span map lets us locate every involved word rectangle.
+    """
+    return _words_to_text_and_spans(_extract_words(page))
 
 
 def _ocr_text_and_word_spans(
@@ -82,7 +107,7 @@ def _ocr_text_and_word_spans(
             dpi=dpi,
             full=True,
         )
-        words = page.get_text("words", textpage=textpage)
+        words = _extract_words(page, textpage)
     except OCRError:
         raise
     except Exception as exc:
@@ -90,21 +115,7 @@ def _ocr_text_and_word_spans(
             f"Tesseract language={language!r}, dpi={dpi}: {exc}"
         ) from exc
 
-    parts: list[str] = []
-    spans: list[tuple[int, int, pymupdf.Rect]] = []
-    cursor = 0
-
-    for word_info in words:
-        x0, y0, x1, y1, word = word_info[:5]
-        start = cursor
-        parts.append(word)
-        cursor += len(word)
-        end = cursor
-        spans.append((start, end, pymupdf.Rect(x0, y0, x1, y1)))
-        parts.append(" ")
-        cursor += 1
-
-    return "".join(parts), spans
+    return _words_to_text_and_spans(words)
 
 
 def _rects_for_span(
@@ -124,20 +135,55 @@ def _rects_for_span(
     return rects
 
 
-def _merge_rects(rects: list[pymupdf.Rect]) -> list[pymupdf.Rect]:
+def _rects_close(first: pymupdf.Rect, second: pymupdf.Rect, tolerance: float) -> bool:
+    """True when two boxes sit on the same line and nearly touch."""
+
+    vertical_overlap = min(first.y1, second.y1) - max(first.y0, second.y0)
+    horizontal_overlap = min(first.x1, second.x1) - max(first.x0, second.x0)
+    if vertical_overlap > 0 and horizontal_overlap > -tolerance:
+        return True
+    if horizontal_overlap > 0 and vertical_overlap > -tolerance:
+        return True
+    return False
+
+
+def _merge_rects(rects: list[pymupdf.Rect], tolerance: float = 0.8) -> list[pymupdf.Rect]:
+    """Union overlapping and adjacent boxes so we emit few redaction rectangles."""
+
     if not rects:
         return []
 
-    ordered = sorted(rects, key=lambda r: (round(r.y0, 1), round(r.x0, 1)))
-    merged: list[pymupdf.Rect] = [pymupdf.Rect(ordered[0])]
+    pending = [pymupdf.Rect(rect) for rect in rects]
+    merged: list[pymupdf.Rect] = []
 
-    for rect in ordered[1:]:
-        previous = merged[-1]
-        if previous.intersects(rect):
-            previous |= rect
-        else:
-            merged.append(pymupdf.Rect(rect))
+    # Chained merging keeps working until no remaining box touches the cluster,
+    # which handles line fragments spread over several words.
+    while pending:
+        current = pending.pop(0)
+        changed = True
+        while changed:
+            changed = False
+            rest: list[pymupdf.Rect] = []
+            for candidate in pending:
+                if _rects_close(current, candidate, tolerance):
+                    current |= candidate
+                    changed = True
+                else:
+                    rest.append(candidate)
+            pending = rest
+        merged.append(current)
+
+    merged.sort(key=lambda rect: (round(rect.y0, 1), round(rect.x0, 1)))
     return merged
+
+
+def _attachment_count(doc: pymupdf.Document) -> int:
+    if not hasattr(doc, "embfile_count"):
+        return 0
+    try:
+        return int(doc.embfile_count())
+    except Exception:
+        return 0
 
 
 def analyze_document(
@@ -213,13 +259,9 @@ def analyze_document(
                 f"scanned_or_image_page:{page_index + 1}"
             )
 
-    if hasattr(doc, "embfile_count"):
-        try:
-            attachment_count = doc.embfile_count()
-        except Exception:
-            attachment_count = 0
-        if attachment_count:
-            result.warnings.append(f"embedded_attachments:{attachment_count}")
+    attachments = _attachment_count(doc)
+    if attachments:
+        result.warnings.append(f"embedded_attachments:{attachments}")
 
     return result
 
@@ -228,6 +270,8 @@ def _apply_true_redactions(
     doc: pymupdf.Document, targets: dict[int, list[pymupdf.Rect]]
 ) -> None:
     for page_index, rects in targets.items():
+        if not rects:
+            continue
         page = doc[page_index]
         for rect in rects:
             page.add_redact_annot(
@@ -255,19 +299,94 @@ def _scrub_metadata(doc: pymupdf.Document) -> None:
             pass
 
 
+def open_pdf(path: Path) -> pymupdf.Document:
+    try:
+        doc = pymupdf.open(path)
+    except Exception as exc:
+        raise PDFRedactorError(str(exc)) from exc
+    if doc.needs_pass:
+        doc.close()
+        raise EncryptedPDFError("encrypted PDF")
+    return doc
+
+
+def save_document(doc: pymupdf.Document, output_path: Path) -> None:
+    """Write through a temporary file so a failed save never truncates output."""
+
+    try:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=".pdf-redactor-",
+            suffix=".pdf",
+            dir=str(output_path.parent),
+        )
+    except OSError as exc:
+        raise PDFRedactorError(f"cannot write to {output_path.parent}: {exc}") from exc
+
+    os.close(fd)
+    try:
+        try:
+            doc.save(
+                temporary_name,
+                garbage=4,
+                deflate=True,
+                clean=True,
+            )
+        except Exception as exc:
+            raise PDFRedactorError(f"cannot save the redacted PDF: {exc}") from exc
+        doc.close()
+        try:
+            os.replace(temporary_name, output_path)
+        except OSError as exc:
+            # Happens on Windows when the target is open in a PDF viewer.
+            raise PDFRedactorError(
+                f"cannot replace {output_path.name}; close it in other applications and retry: {exc}"
+            ) from exc
+        temporary_name = ""
+    finally:
+        if temporary_name and os.path.exists(temporary_name):
+            try:
+                os.unlink(temporary_name)
+            except OSError:
+                pass
+
+
+def apply_redactions_and_cleanup(
+    doc: pymupdf.Document,
+    targets: dict[int, list[pymupdf.Rect]],
+    rules: Iterable[str],
+    keywords: Iterable[str] | None = None,
+    *,
+    strip_attachments: bool = True,
+) -> ResidualReport:
+    """Run the full cleanup pipeline on an already opened document."""
+
+    residual = purge_residual_content(
+        doc,
+        rules,
+        keywords,
+        strip_attachments=strip_attachments,
+    )
+    _apply_true_redactions(doc, targets)
+    _scrub_metadata(doc)
+    return residual
+
+
 def build_report(
     input_path: Path,
     result: ScanResult,
     rules: list[str],
     output_path: Path | None = None,
     language: str | None = None,
+    residual: ResidualReport | None = None,
 ) -> dict[str, Any]:
-    return {
+    # Reports are meant to be shareable, so they only ever carry file names.
+    payload: dict[str, Any] = {
         "tool": "local-pdf-redaction",
         "version": __version__,
         "language": language,
-        "input": str(input_path),
-        "output": str(output_path) if output_path else None,
+        "input_file_name": input_path.name,
+        "output_file_name": output_path.name if output_path else None,
         "pages": result.page_count,
         "total_hits": result.total_hits,
         "rules": rules,
@@ -275,6 +394,9 @@ def build_report(
         "warnings": result.warnings,
         "pages_detail": result.page_reports,
     }
+    if residual is not None:
+        payload["residual"] = residual_summary(residual)
+    return payload
 
 
 def write_report(report: dict[str, Any], report_path: Path) -> None:
@@ -322,19 +444,11 @@ def redact_pdf(
     ocr_language: str = "eng",
     ocr_dpi: int = 300,
     ocr_all_pages: bool = False,
+    strip_attachments: bool = True,
 ) -> dict[str, Any]:
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    doc = open_pdf(input_path)
 
     try:
-        doc = pymupdf.open(input_path)
-    except Exception as exc:
-        raise PDFRedactorError(str(exc)) from exc
-
-    temporary_name: str | None = None
-    try:
-        if doc.needs_pass:
-            raise EncryptedPDFError("encrypted PDF")
-
         result = analyze_document(
             doc,
             rules,
@@ -344,31 +458,23 @@ def redact_pdf(
             ocr_dpi=ocr_dpi,
             ocr_all_pages=ocr_all_pages,
         )
-        _apply_true_redactions(doc, result.targets)
-        _scrub_metadata(doc)
-
-        fd, temporary_name = tempfile.mkstemp(
-            prefix=".pdf-redactor-",
-            suffix=".pdf",
-            dir=str(output_path.parent),
+        residual = apply_redactions_and_cleanup(
+            doc,
+            result.targets,
+            rules,
+            keywords,
+            strip_attachments=strip_attachments,
         )
-        os.close(fd)
-        doc.save(
-            temporary_name,
-            garbage=4,
-            deflate=True,
-            clean=True,
-        )
-        doc.close()
-        os.replace(temporary_name, output_path)
-        temporary_name = None
+        save_document(doc, output_path)
 
-        return build_report(input_path, result, rules, output_path, language)
+        return build_report(
+            input_path,
+            result,
+            rules,
+            output_path,
+            language,
+            residual=residual,
+        )
     finally:
         if not doc.is_closed:
             doc.close()
-        if temporary_name and os.path.exists(temporary_name):
-            try:
-                os.unlink(temporary_name)
-            except OSError:
-                pass

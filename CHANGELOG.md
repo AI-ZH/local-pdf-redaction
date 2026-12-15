@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0
+
+- Added residual-content purge: embedded attachments, sensitive outline entries, annotations, credential links and form-field values are removed along with the text layer. `--keep-attachments` keeps attachments when legally required.
+- Reports now show residual cleanup counts and only file names (no absolute paths).
+- Fixed merged redaction rectangles for adjacent glyphs (tolerance-based chaining) and word extraction ordering for PDFs with out-of-order content streams.
+- Fixed Chinese ID validation for values with spaces and impossible calendar dates; IPv4 masking now keeps the network prefix.
+- Fixed CLI crashes when the output file is locked by another PDF viewer, and wrapped save errors in a readable message.
+- Fixed CLI keyword files saved with a UTF-8 BOM by Windows Notepad, and validated `--ocr-dpi` up front.
+- Fixed English detection on Chinese Windows locales; added the missing `arg_keep_attachments` / `msg_residual_cleanup` strings across all seven locales.
+- Sidecar: temporary job files now expire (`JOB_TTL_SECONDS`) and are deleted on exit; uploads use 0600 permissions.
+- Sidecar: added `GET /api/info` and `POST /api/quit` so the desktop window can actually exit, plus a "退出应用" button in browser mode.
+- Sidecar: hardened with Host header allowlist (DNS rebinding), CSP and security headers, `%PDF-` magic check, streaming downloads, and a friendlier port-conflict fallback.
+- Fixed the "退出应用" button showing in the webview (`hidden` was overridden by `.btn` styling) and the drop zone accepting non-PDF files.
+- Added 56 tests (patterns, residual purge, sidecar HTTP, CLI, i18n) for 61 total.
+
 ## 0.2.0
 
 - Added token-protected local Sidecar workbench via `pdf-redact-web`.

@@ -35,12 +35,14 @@
   "err_same_output": "为保护原始文件，输入和输出路径不能相同。",
   "msg_ocr_page": "第 {page} 页：已使用 OCR 文本定位命中区域。",
   "warn_scanned_page": "第 {page} 页可提取文本很少，可能是扫描图片。安装 Tesseract 后可添加 --ocr 重新运行，以处理图片像素。",
-  "warn_attachments": "PDF 包含 {count} 个嵌入附件。文本脱敏不会删除附件，请单独检查。",
+  "warn_attachments": "PDF 内含 {count} 个嵌入附件。执行实际脱敏时会一并删除；如需保留请加 --keep-attachments。",
   "rule_email": "电子邮箱地址。",
   "rule_phone_cn": "中国大陆手机号，支持可选 +86 前缀。",
   "rule_id_card_cn": "带校验位验证的中国居民身份证号。",
   "rule_bank_card": "通过 Luhn 校验的银行卡/支付卡号。",
   "rule_ipv4": "IPv4 地址。",
   "rule_url_credentials": "URL 中内嵌的用户名或密码。",
-  "rule_keyword": "用户自定义精确关键词。"
+  "rule_keyword": "用户自定义精确关键词。",
+  "arg_keep_attachments": "保留 PDF 内的嵌入附件。默认会删除，因为附件可能包含原始敏感文件。",
+  "msg_residual_cleanup": "已在页面文本之外额外清理：附件 {attachments} 个、书签 {outline} 条、批注 {annotations} 条、链接 {links} 条、表单字段 {forms} 个。"
 }

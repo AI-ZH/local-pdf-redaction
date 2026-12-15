@@ -84,7 +84,10 @@
 <body>
 <header><div class="wrap bar">
   <div class="brand"><span class="mark">R</span><span>Local PDF Redaction</span></div>
-  <span class="local-pill">● 本机 Sidecar · 127.0.0.1</span>
+  <div style="display:flex;align-items:center;gap:10px">
+    <span class="local-pill">● 本机 Sidecar · 127.0.0.1</span>
+    <button class="btn" id="quit" type="button" style="display:none">退出应用</button>
+  </div>
 </div></header>
 
 <main class="wrap">
@@ -152,9 +155,10 @@
         <li><span class="tick">✓</span><b>不上传外部服务：</b>解析、OCR、Redaction 和报告均由本机 Python 核心完成。</li>
         <li><span class="tick">✓</span><b>真删除文本层：</b>使用 PDF Redaction 注解，而非只画黑框。</li>
         <li><span class="tick">✓</span><b>元数据清理：</b>清空文档信息并删除 XMP。</li>
+        <li><span class="tick">✓</span><b>残留内容清理：</b>删除嵌入附件，移除含敏感信息的书签、批注与链接，并清空对应表单字段。</li>
         <li><span class="tick">✓</span><b>掩码报告：</b>JSON 不保存完整敏感值。</li>
       </ul>
-      <div class="warn">加密 PDF、附件、嵌入文件、表单字段和文字转曲文件仍需额外人工检查；OCR 结果请务必复核。</div>
+      <div class="warn">加密 PDF、页面文字已转为曲线的文件仍需额外人工检查；OCR 结果请务必复核。退出应用时会自动删除临时文件。</div>
     </aside>
   </div>
 
@@ -178,6 +182,7 @@
       <div class="okicon">✓</div>
       <h2>3. 下载并人工复核</h2>
       <p class="sub" id="resultText">处理完成。请搜索原文、复制文本并检查页面图像后再外发。</p>
+      <p class="sub" id="residualText"></p>
       <div class="actions" style="justify-content:center">
         <a class="btn primary" id="pdfLink" download>下载脱敏 PDF</a>
         <a class="btn" id="reportLink" download>下载 JSON 报告</a>
@@ -190,9 +195,29 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const token = new URLSearchParams(location.search).get('token') || '';
+const params = new URLSearchParams(location.search);
+const token = params.get('token') || '';
 const state = { file:null, jobId:null, hits:[], warnings:[] };
 const labels = {email:'邮箱',phone_cn:'手机号',id_card_cn:'身份证',bank_card:'银行卡',ipv4:'IPv4',url_credentials:'URL',keyword:'关键词'};
+
+// Only the browser-fallback desktop mode needs an in-page quit button; the
+// native window closes the whole app when the user closes it.
+if (params.get('mode') === 'browser') {
+  const quit = $('quit');
+  quit.style.display = 'inline-flex';
+  quit.addEventListener('click', async () => {
+    quit.disabled = true;
+    try {
+      await fetch('/api/quit', {
+        method:'POST',
+        headers:{'X-LPR-Token':token,'Content-Type':'application/json'},
+        body:'{}'
+      });
+    } catch (err) { /* the server may close the socket first */ }
+    document.body.innerHTML = '<div style="padding:48px;font-family:system-ui;color:#9aa8bd">本地服务已关闭，可以关闭此标签页。</div>';
+    window.close();
+  });
+}
 
 function status(msg, type='') { const el=$('status'); el.textContent=msg; el.className='status '+type; }
 function progress(v) { const p=$('progress'); if(v===null){p.classList.remove('show');$('bar').style.width='0'}else{p.classList.add('show');$('bar').style.width=v+'%'} }
@@ -200,7 +225,7 @@ function fmt(n){ return n>1048576 ? (n/1048576).toFixed(2)+' MB' : (n/1024).toFi
 function warnText(w){
   if(w.startsWith('ocr_used:')) return `第 ${w.split(':')[1]} 页已使用 OCR。`;
   if(w.startsWith('scanned_or_image_page:')) return `第 ${w.split(':')[1]} 页可能是扫描件，可启用 OCR 后重试。`;
-  if(w.startsWith('embedded_attachments:')) return `检测到 ${w.split(':')[1]} 个嵌入附件，Redaction 不会自动删除附件。`;
+  if(w.startsWith('embedded_attachments:')) return `检测到 ${w.split(':')[1]} 个嵌入附件，导出时会一并删除（CLI 可用 --keep-attachments 保留）。`;
   return w;
 }
 
@@ -221,7 +246,7 @@ function setFile(file){
 $('file').addEventListener('change', e => e.target.files[0] && setFile(e.target.files[0]));
 ['dragenter','dragover'].forEach(n=>$('drop').addEventListener(n,e=>{e.preventDefault();$('drop').classList.add('drag')}));
 ['dragleave','drop'].forEach(n=>$('drop').addEventListener(n,e=>{e.preventDefault();$('drop').classList.remove('drag')}));
-$('drop').addEventListener('drop',e=>{const f=e.dataTransfer.files[0]; if(f) setFile(f)});
+$('drop').addEventListener('drop',e=>{const f=e.dataTransfer.files[0]; if(!f) return; if(!/\.pdf$/i.test(f.name) && f.type!=='application/pdf'){status('请选择 PDF 文件。','bad');return;} setFile(f)});
 $('remove').addEventListener('click',()=>location.reload());
 
 $('analyze').addEventListener('click', async ()=>{
@@ -295,6 +320,14 @@ $('apply').addEventListener('click',async()=>{
     $('pdfLink').href=data.downloadUrl; $('reportLink').href=data.reportUrl;
     $('report').textContent=JSON.stringify(data.report,null,2);
     $('resultText').textContent=`已处理 ${data.redactedHits} 个选中命中。请打开 PDF 搜索原文、尝试复制文本并检查图像区域。`;
+    const r=data.residual||{};
+    const parts=[];
+    if(r.attachments_removed) parts.push(`删除嵌入附件 ${r.attachments_removed} 个`);
+    if(r.outline_entries_removed) parts.push(`移除含敏感信息的书签 ${r.outline_entries_removed} 条`);
+    if(r.annotations_removed) parts.push(`删除含敏感信息的批注 ${r.annotations_removed} 条`);
+    if(r.links_removed) parts.push(`移除敏感链接 ${r.links_removed} 条`);
+    if(r.form_fields_cleared) parts.push(`清空含敏感值的表单字段 ${r.form_fields_cleared} 个`);
+    $('residualText').textContent = parts.length ? `页面文本之外也已清理：${parts.join('、')}。` : '';
     $('result').classList.add('show'); $('result').scrollIntoView({behavior:'smooth'});
     status('处理完成。','ok');
   }catch(err){ status(err.message,'err'); }

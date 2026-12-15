@@ -14,3 +14,6 @@ htmlcov/
 .vscode/
 *.pdf
 examples/redaction-report.json
+release-assets/
+*.spec
+.venv-build/

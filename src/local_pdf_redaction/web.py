@@ -8,6 +8,7 @@ PyInstaller and launched as a desktop application.
 from __future__ import annotations
 
 import argparse
+import atexit
 import json
 import mimetypes
 import os
@@ -16,6 +17,7 @@ import secrets
 import shutil
 import tempfile
 import threading
+import time
 import uuid
 import webbrowser
 from datetime import datetime, timezone
@@ -23,7 +25,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
 import pymupdf
 
@@ -33,15 +35,22 @@ from .redactor import (
     EncryptedPDFError,
     OCRError,
     PDFRedactorError,
-    _apply_true_redactions,
     _ocr_text_and_word_spans,
     _page_text_and_word_spans,
     _rects_for_span,
-    _scrub_metadata,
+    apply_redactions_and_cleanup,
+    save_document,
 )
+from .residual import ResidualReport, residual_summary
 
 MAX_UPLOAD_BYTES = 300 * 1024 * 1024
 JOB_TTL_SECONDS = 60 * 60
+_STEM_LIMIT = 80
+_RESERVED_STEMS = {
+    "con", "prn", "aux", "nul",
+    *(f"com{i}" for i in range(1, 10)),
+    *(f"lpt{i}" for i in range(1, 10)),
+}
 
 
 def _now_iso() -> str:
@@ -51,21 +60,37 @@ def _now_iso() -> str:
 def _safe_stem(filename: str) -> str:
     stem = Path(filename or "document").stem
     stem = re.sub(r"[^\w\-. ()\[\]]+", "_", stem, flags=re.UNICODE).strip(" ._")
-    return stem or "document"
+    stem = stem[:_STEM_LIMIT].strip(" ._")
+    if not stem or stem.lower() in _RESERVED_STEMS:
+        return "document"
+    return stem
 
 
 def _parse_content_disposition(value: str) -> tuple[str | None, str | None]:
-    name_match = re.search(r'name="([^"]*)"', value)
-    filename_match = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', value, re.I)
-    name = name_match.group(1) if name_match else None
-    filename = filename_match.group(1) if filename_match else None
-    if filename:
-        try:
-            from urllib.parse import unquote
+    """Read the name and (possibly RFC 5987 encoded) filename of a part."""
 
-            filename = unquote(filename)
-        except Exception:
-            pass
+    name: str | None = None
+    filename: str | None = None
+
+    extended = re.search(r"filename\*\s*=\s*([^;]+)", value, re.I)
+    if extended:
+        raw = extended.group(1).strip().strip('"')
+        if "''" in raw:
+            raw = raw.split("''", 1)[1]
+        filename = unquote(raw)
+
+    plain = re.search(r'(?<![\w*])filename\s*=\s*("([^"]*)"|[^;]+)', value, re.I)
+    if plain and filename is None:
+        candidate = plain.group(2) if plain.group(2) is not None else plain.group(1)
+        filename = unquote(candidate.strip().strip('"'))
+
+    name_match = re.search(r'(?<![\w*])name\s*=\s*("([^"]*)"|[^;]+)', value, re.I)
+    if name_match:
+        candidate = (
+            name_match.group(2) if name_match.group(2) is not None else name_match.group(1)
+        )
+        name = candidate.strip().strip('"')
+
     return name, filename
 
 
@@ -76,6 +101,9 @@ def parse_multipart(body: bytes, content_type: str) -> tuple[dict[str, list[str]
         raise ValueError("缺少 multipart boundary")
 
     boundary = (boundary_match.group(1) or boundary_match.group(2)).strip().encode()
+    if not boundary:
+        raise ValueError("缺少 multipart boundary")
+
     delimiter = b"--" + boundary
     fields: dict[str, list[str]] = {}
     files: dict[str, Any] = {}
@@ -87,6 +115,11 @@ def parse_multipart(body: bytes, content_type: str) -> tuple[dict[str, list[str]
             raw_part = raw_part[2:]
         if raw_part.endswith(b"\r\n"):
             raw_part = raw_part[:-2]
+        if raw_part.startswith(b"--"):
+            # Final boundary with optional trailing bytes.
+            raw_part = raw_part[2:].lstrip(b"\r\n")
+            if not raw_part:
+                continue
         if b"\r\n\r\n" not in raw_part:
             continue
 
@@ -134,6 +167,16 @@ def _rules_from_fields(fields: dict[str, list[str]]) -> list[str]:
     if unknown:
         raise ValueError(f"不支持的规则: {', '.join(unknown)}")
     return list(dict.fromkeys(rules))
+
+
+def _split_keywords(raw: str) -> list[str]:
+    return [item.strip() for item in re.split(r"[,\n;，；]", raw or "") if item.strip()]
+
+
+def _as_bool(value: str | None, default: bool = False) -> bool:
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def analyze_pdf_bytes(
@@ -238,41 +281,41 @@ def apply_selected_redactions(
     input_path: Path,
     output_path: Path,
     selected_hits: list[dict[str, Any]],
-) -> None:
+    rules: list[str] | None = None,
+    keywords: list[str] | None = None,
+    strip_attachments: bool = True,
+) -> ResidualReport:
     doc = pymupdf.open(input_path)
-    temporary_name: str | None = None
     try:
         if doc.needs_pass:
             raise EncryptedPDFError("encrypted PDF")
 
+        page_count = doc.page_count
         targets: dict[int, list[pymupdf.Rect]] = {}
         for hit in selected_hits:
-            page_index = int(hit["page"]) - 1
+            try:
+                page_index = int(hit["page"]) - 1
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not 0 <= page_index < page_count:
+                continue
             for coords in hit.get("rects", []):
                 if len(coords) != 4:
                     continue
                 targets.setdefault(page_index, []).append(pymupdf.Rect(*coords))
 
-        _apply_true_redactions(doc, targets)
-        _scrub_metadata(doc)
-
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        fd, temporary_name = tempfile.mkstemp(
-            prefix=".lpr-web-", suffix=".pdf", dir=str(output_path.parent)
+        residual = apply_redactions_and_cleanup(
+            doc,
+            targets,
+            rules or [],
+            keywords or [],
+            strip_attachments=strip_attachments,
         )
-        os.close(fd)
-        doc.save(temporary_name, garbage=4, deflate=True, clean=True)
-        doc.close()
-        os.replace(temporary_name, output_path)
-        temporary_name = None
+        save_document(doc, output_path)
+        return residual
     finally:
         if not doc.is_closed:
             doc.close()
-        if temporary_name and os.path.exists(temporary_name):
-            try:
-                os.unlink(temporary_name)
-            except OSError:
-                pass
 
 
 def build_web_report(
@@ -281,6 +324,7 @@ def build_web_report(
     analysis: dict[str, Any],
     selected_hits: list[dict[str, Any]],
     rules: list[str],
+    residual: ResidualReport | None = None,
 ) -> dict[str, Any]:
     by_rule: dict[str, int] = {}
     examples: dict[str, list[str]] = {}
@@ -303,7 +347,7 @@ def build_web_report(
         if hit["masked"] not in masked_bucket and len(masked_bucket) < 3:
             masked_bucket.append(hit["masked"])
 
-    return {
+    report = {
         "tool": "local-pdf-redaction",
         "version": __version__,
         "interface": "local-sidecar",
@@ -321,13 +365,24 @@ def build_web_report(
         "metadata_cleanup": {"info_dictionary_cleared": True, "xmp_metadata_cleared": True},
         "notice": "Report excludes raw matched values. Manually verify the output before distribution.",
     }
+    if residual is not None:
+        report["residual"] = residual_summary(residual)
+    return report
 
 
 class JobStore:
-    def __init__(self) -> None:
+    """In-memory job index backed by a private temporary directory."""
+
+    def __init__(self, root: Path | None = None) -> None:
         self._lock = threading.Lock()
         self._jobs: dict[str, dict[str, Any]] = {}
-        self._root = Path(tempfile.mkdtemp(prefix="local-pdf-redaction-web-"))
+        self._root = root or Path(tempfile.mkdtemp(prefix="local-pdf-redaction-web-"))
+        self._root.mkdir(parents=True, exist_ok=True)
+        self._closed = False
+
+    @property
+    def root(self) -> Path:
+        return self._root
 
     def create(self, original_name: str, content: bytes) -> tuple[str, Path]:
         job_id = uuid.uuid4().hex
@@ -335,16 +390,22 @@ class JobStore:
         job_dir.mkdir(parents=True, exist_ok=True)
         input_path = job_dir / "input.pdf"
         input_path.write_bytes(content)
+        try:
+            os.chmod(input_path, 0o600)
+        except OSError:
+            pass
         with self._lock:
             self._jobs[job_id] = {
                 "id": job_id,
-                "created_at": _now_iso(),
+                "created_at": time.time(),
                 "original_name": original_name,
                 "input_path": input_path,
                 "dir": job_dir,
                 "analysis": None,
                 "pdf_path": None,
                 "report_path": None,
+                "rules": list(DEFAULT_RULES),
+                "keywords": [],
             }
         return job_id, input_path
 
@@ -357,19 +418,63 @@ class JobStore:
             if job_id in self._jobs:
                 self._jobs[job_id].update(values)
 
-    def cleanup(self) -> None:
+    def purge_expired(self, ttl: int = JOB_TTL_SECONDS) -> int:
+        cutoff = time.time() - ttl
+        removed = 0
+        with self._lock:
+            expired = [key for key, job in self._jobs.items() if job["created_at"] < cutoff]
+            for key in expired:
+                job = self._jobs.pop(key)
+                shutil.rmtree(job["dir"], ignore_errors=True)
+                removed += 1
+        return removed
+
+    def close(self) -> None:
+        """Delete every uploaded PDF. Called on exit so nothing stays on disk."""
+
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            self._jobs.clear()
         shutil.rmtree(self._root, ignore_errors=True)
 
 
-def make_handler(token: str, jobs: JobStore) -> type[BaseHTTPRequestHandler]:
+def make_handler(
+    token: str,
+    jobs: JobStore,
+    capabilities: dict[str, Any] | None = None,
+) -> type[BaseHTTPRequestHandler]:
     webapp_dir = Path(__file__).with_name("webapp")
+    capabilities = capabilities if capabilities is not None else {}
 
     class WebHandler(BaseHTTPRequestHandler):
-        server_version = "LocalPDFRedactionWeb/0.1"
+        server_version = f"LocalPDFRedactionWeb/{__version__}"
+        protocol_version = "HTTP/1.1"
 
         def log_message(self, fmt: str, *args: Any) -> None:
             # Keep desktop console quiet; errors are returned to the UI.
             return
+
+        # ---------------------------------------------------------------- utils
+        def _host_allowed(self) -> bool:
+            """Reject DNS-rebinding style requests that target another host name."""
+
+            host = (self.headers.get("Host") or "").strip().lower()
+            if not host:
+                return True
+            port = self.server.server_address[1]
+            allowed = {
+                f"127.0.0.1:{port}",
+                f"localhost:{port}",
+                f"[::1]:{port}",
+            }
+            return host in allowed
+
+        def _security_headers(self) -> None:
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cache-Control", "no-store")
 
         def _authorized(self, query: dict[str, list[str]] | None = None) -> bool:
             header = self.headers.get("X-LPR-Token", "")
@@ -383,25 +488,47 @@ def make_handler(token: str, jobs: JobStore) -> type[BaseHTTPRequestHandler]:
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self._security_headers()
             self.end_headers()
             self.wfile.write(body)
 
-        def _send_file(self, path: Path, download_name: str, content_type: str) -> None:
-            data = path.read_bytes()
+        def _send_html(self, path: Path) -> None:
+            body = path.read_bytes()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                "img-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'",
+            )
+            self._security_headers()
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _send_file(
+            self, path: Path, download_name: str, content_type: str, fallback_name: str = "download.pdf"
+        ) -> None:
+            size = path.stat().st_size
             encoded_name = quote(download_name)
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Length", str(size))
             self.send_header(
                 "Content-Disposition",
-                f"attachment; filename=\"redacted.pdf\"; filename*=UTF-8''{encoded_name}",
+                f"attachment; filename=\"{fallback_name}\"; filename*=UTF-8''{encoded_name}",
             )
-            self.send_header("Cache-Control", "no-store")
+            self._security_headers()
             self.end_headers()
-            self.wfile.write(data)
+            with path.open("rb") as handle:
+                shutil.copyfileobj(handle, self.wfile, length=256 * 1024)
 
+        # ------------------------------------------------------------------ GET
         def do_GET(self) -> None:  # noqa: N802
+            if not self._host_allowed():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "非法的 Host 头"})
+                return
+
             parsed = urlparse(self.path)
             query = parse_qs(parsed.query)
 
@@ -410,13 +537,24 @@ def make_handler(token: str, jobs: JobStore) -> type[BaseHTTPRequestHandler]:
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "无效或缺失的本地访问令牌"})
                     return
                 index = webapp_dir / "index.html"
-                body = index.read_bytes()
-                self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                self.wfile.write(body)
+                if not index.exists():
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "界面文件缺失，请重新安装"})
+                    return
+                self._send_html(index)
+                return
+
+            if parsed.path == "/api/info":
+                if not self._authorized(query):
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "无效令牌"})
+                    return
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "version": __version__,
+                        "canQuit": bool(capabilities.get("allow_quit")),
+                        "maxUploadBytes": MAX_UPLOAD_BYTES,
+                    },
+                )
                 return
 
             if parsed.path == "/api/download":
@@ -427,7 +565,7 @@ def make_handler(token: str, jobs: JobStore) -> type[BaseHTTPRequestHandler]:
                 kind = (query.get("type") or ["pdf"])[0]
                 job = jobs.get(job_id)
                 if not job:
-                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "任务不存在或已清理"})
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "任务不存在或已清理，请重新上传"})
                     return
 
                 if kind == "report":
@@ -435,7 +573,12 @@ def make_handler(token: str, jobs: JobStore) -> type[BaseHTTPRequestHandler]:
                     if not path or not Path(path).exists():
                         self._send_json(HTTPStatus.NOT_FOUND, {"error": "报告不存在"})
                         return
-                    self._send_file(Path(path), Path(path).name, "application/json; charset=utf-8")
+                    self._send_file(
+                        Path(path),
+                        Path(path).name,
+                        "application/json; charset=utf-8",
+                        fallback_name="report.json",
+                    )
                     return
 
                 path = job.get("pdf_path")
@@ -443,35 +586,53 @@ def make_handler(token: str, jobs: JobStore) -> type[BaseHTTPRequestHandler]:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "脱敏文件不存在"})
                     return
                 output_name = Path(path).name
-                self._send_file(Path(path), output_name, mimetypes.guess_type(output_name)[0] or "application/pdf")
+                self._send_file(
+                    Path(path),
+                    output_name,
+                    mimetypes.guess_type(output_name)[0] or "application/pdf",
+                )
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
 
+        def _reject(self, status: int, message: str) -> None:
+            """Refuse a request whose body is unread, then drop the connection."""
+
+            self.close_connection = True
+            self._send_json(status, {"error": message})
+
+        # ----------------------------------------------------------------- POST
         def do_POST(self) -> None:  # noqa: N802
-            parsed = urlparse(self.path)
+            if not self._host_allowed():
+                self._reject(HTTPStatus.FORBIDDEN, "非法的 Host 头")
+                return
             if not self._authorized():
-                self._send_json(HTTPStatus.FORBIDDEN, {"error": "无效或缺失的本地访问令牌"})
+                self._reject(HTTPStatus.FORBIDDEN, "无效或缺失的本地访问令牌")
                 return
 
+            parsed = urlparse(self.path)
+
             try:
-                length = int(self.headers.get("Content-Length", "0"))
+                length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 length = 0
             if length <= 0:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "请求为空"})
+                self._reject(HTTPStatus.BAD_REQUEST, "请求为空")
                 return
             if length > MAX_UPLOAD_BYTES:
-                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "文件超过 300 MB 限制"})
+                self._reject(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "文件超过 300 MB 限制")
                 return
 
             body = self.rfile.read(length)
 
             try:
+                jobs.purge_expired()
                 if parsed.path == "/api/analyze":
                     self._handle_analyze(body)
                 elif parsed.path == "/api/apply":
                     self._handle_apply(body)
+                elif parsed.path == "/api/quit":
+                    self._handle_quit()
                 else:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
             except EncryptedPDFError:
@@ -493,31 +654,47 @@ def make_handler(token: str, jobs: JobStore) -> type[BaseHTTPRequestHandler]:
             if not upload or not upload.get("content"):
                 raise ValueError("未收到 PDF 文件")
 
+            content = upload["content"]
+            if len(content) > MAX_UPLOAD_BYTES:
+                raise ValueError("文件超过 300 MB 限制")
+            if not content.startswith(b"%PDF-"):
+                raise ValueError("文件不是有效的 PDF（缺少 %PDF- 文件头）")
+
             original_name = upload["filename"] or "document.pdf"
             if not original_name.lower().endswith(".pdf") and upload.get("content_type") != "application/pdf":
                 raise ValueError("仅支持 PDF 文件")
 
             rules = _rules_from_fields(fields)
-            keywords_raw = (fields.get("keywords", [""])[0] or "")
-            keywords = [item.strip() for item in re.split(r"[,\n;，；]", keywords_raw) if item.strip()]
-            ocr = (fields.get("ocr", ["false"])[0] or "false").lower() in {"1", "true", "yes", "on"}
-            ocr_all_pages = (fields.get("ocrAllPages", ["false"])[0] or "false").lower() in {"1", "true", "yes", "on"}
-            ocr_language = fields.get("ocrLang", ["eng"])[0] or "eng"
+            keyword_field = fields.get("keywords") or [""]
+            keywords = _split_keywords(keyword_field[0])
+            ocr = _as_bool((fields.get("ocr") or ["false"])[0])
+            ocr_all_pages = _as_bool((fields.get("ocrAllPages") or ["false"])[0])
+            ocr_language = (fields.get("ocrLang") or ["eng"])[0] or "eng"
             try:
-                ocr_dpi = int(fields.get("ocrDpi", ["300"])[0] or "300")
+                ocr_dpi = int((fields.get("ocrDpi") or ["300"])[0] or "300")
             except ValueError:
                 ocr_dpi = 300
+            if not 72 <= ocr_dpi <= 600:
+                raise ValueError("OCR DPI 需在 72 到 600 之间")
 
-            job_id, input_path = jobs.create(original_name, upload["content"])
-            analysis = analyze_pdf_bytes(
-                input_path,
-                rules,
-                keywords,
-                ocr=ocr,
-                ocr_language=ocr_language,
-                ocr_dpi=ocr_dpi,
-                ocr_all_pages=ocr_all_pages,
-            )
+            job_id, input_path = jobs.create(original_name, content)
+            try:
+                analysis = analyze_pdf_bytes(
+                    input_path,
+                    rules,
+                    keywords,
+                    ocr=ocr,
+                    ocr_language=ocr_language,
+                    ocr_dpi=ocr_dpi,
+                    ocr_all_pages=ocr_all_pages,
+                )
+            except Exception:
+                # Never keep a copy of a file we could not analyze.
+                created = jobs.get(job_id)
+                if created:
+                    shutil.rmtree(created["dir"], ignore_errors=True)
+                raise
+
             jobs.update(job_id, analysis=analysis, rules=rules, keywords=keywords)
             self._send_json(
                 HTTPStatus.OK,
@@ -529,16 +706,27 @@ def make_handler(token: str, jobs: JobStore) -> type[BaseHTTPRequestHandler]:
             )
 
         def _handle_apply(self, body: bytes) -> None:
-            payload = json.loads(body.decode("utf-8") or "{}")
+            try:
+                payload = json.loads(body.decode("utf-8") or "{}")
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError("请求格式不是有效的 JSON") from exc
+            if not isinstance(payload, dict):
+                raise ValueError("请求格式不正确")
+
             job_id = payload.get("jobId", "")
-            selected_ids = set(payload.get("selectedIds", []))
+            selected_ids = payload.get("selectedIds", [])
+            if not isinstance(job_id, str) or not job_id:
+                raise ValueError("缺少 jobId")
+            if not isinstance(selected_ids, list):
+                raise ValueError("selectedIds 必须是数组")
+
+            selected_set = {item for item in selected_ids if isinstance(item, str)}
             job = jobs.get(job_id)
             if not job or not job.get("analysis"):
                 raise ValueError("识别任务不存在或已过期，请重新上传")
 
             analysis = job["analysis"]
-            all_hits = analysis["hits"]
-            selected_hits = [hit for hit in all_hits if hit["id"] in selected_ids]
+            selected_hits = [hit for hit in analysis["hits"] if hit["id"] in selected_set]
 
             original_stem = _safe_stem(job.get("original_name", "document.pdf"))
             output_name = f"{original_stem}.redacted.pdf"
@@ -546,15 +734,24 @@ def make_handler(token: str, jobs: JobStore) -> type[BaseHTTPRequestHandler]:
             output_path = job["dir"] / output_name
             report_path = job["dir"] / report_name
 
-            apply_selected_redactions(job["input_path"], output_path, selected_hits)
+            residual = apply_selected_redactions(
+                job["input_path"],
+                output_path,
+                selected_hits,
+                job.get("rules") or list(DEFAULT_RULES),
+                job.get("keywords") or [],
+            )
             report = build_web_report(
                 job.get("original_name", "document.pdf"),
                 output_name,
                 analysis,
                 selected_hits,
-                job.get("rules", list(DEFAULT_RULES)),
+                job.get("rules") or list(DEFAULT_RULES),
+                residual=residual,
             )
-            report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            report_path.write_text(
+                json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
             jobs.update(job_id, pdf_path=output_path, report_path=report_path)
 
             query = urlencode_token(job_id, token)
@@ -566,15 +763,24 @@ def make_handler(token: str, jobs: JobStore) -> type[BaseHTTPRequestHandler]:
                     "downloadUrl": f"/api/download?{query}&type=pdf",
                     "reportUrl": f"/api/download?{query}&type=report",
                     "report": report,
+                    "residual": residual_summary(residual),
                 },
             )
+
+        def _handle_quit(self) -> None:
+            if not capabilities.get("allow_quit"):
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "当前模式不支持从界面退出"})
+                return
+            self._send_json(HTTPStatus.OK, {"status": "quitting"})
+            event = getattr(self.server, "quit_event", None)
+            if event is not None:
+                event.set()
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
 
     return WebHandler
 
 
 def urlencode_token(job_id: str, token: str) -> str:
-    from urllib.parse import urlencode
-
     return urlencode({"jobId": job_id, "token": token})
 
 
@@ -591,15 +797,30 @@ def find_available_port(start: int = 8765, attempts: int = 20) -> int:
     return 0
 
 
-def start_server(port: int = 0, open_browser: bool = True) -> tuple[ThreadingHTTPServer, str, str]:
+def start_server(
+    port: int = 0,
+    open_browser: bool = True,
+    capabilities: dict[str, Any] | None = None,
+) -> tuple[ThreadingHTTPServer, str, str]:
     jobs = JobStore()
+    atexit.register(jobs.close)
     token = secrets.token_urlsafe(24)
-    handler = make_handler(token, jobs)
+    capabilities = capabilities if capabilities is not None else {}
+    handler = make_handler(token, jobs, capabilities)
     if port == 0:
         port = find_available_port()
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    try:
+        httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    except OSError:
+        if port == 0:
+            raise
+        # Fall back to a free port instead of failing with a raw traceback.
+        httpd = ThreadingHTTPServer(("127.0.0.1", find_available_port()), handler)
+
     actual_port = httpd.server_address[1]
     url = f"http://127.0.0.1:{actual_port}/?token={token}"
+    httpd.quit_event = threading.Event()  # type: ignore[attr-defined]
+    httpd.job_store = jobs  # type: ignore[attr-defined]
 
     thread = threading.Thread(target=httpd.serve_forever, name="lpr-sidecar", daemon=True)
     thread.start()

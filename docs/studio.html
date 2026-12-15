@@ -944,6 +944,10 @@
     els.dropzone.addEventListener("drop", async (event) => {
       const file = event.dataTransfer?.files?.[0];
       if (!file) return;
+      if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
+        setStatus("请选择 PDF 文件。", "error");
+        return;
+      }
       const buffer = await file.arrayBuffer();
       setFile(file, buffer);
     });

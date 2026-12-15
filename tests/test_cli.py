@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+import json
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from pathlib import Path
+
+import pymupdf
+import pytest
+
+from local_pdf_redaction.cli import main
+
+from helpers import SECRETS, make_sample_pdf
+
+
+def run_cli(args: list[str]) -> tuple[int, str, str]:
+    out, err = StringIO(), StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = main(args)
+    return code, out.getvalue(), err.getvalue()
+
+
+@pytest.fixture()
+def sample(tmp_path) -> Path:
+    path = tmp_path / "sample.pdf"
+    make_sample_pdf(path, with_extras=True)
+    return path
+
+
+def test_dry_run_writes_report_without_output_pdf(sample, tmp_path) -> None:
+    report_path = tmp_path / "report.json"
+    code, out, _ = run_cli(
+        [str(sample), "--dry-run", "--lang", "en", "--report", str(report_path)]
+    )
+    assert code == 0
+    assert "Total:" in out
+    assert not list(tmp_path.glob("*.redacted.pdf"))
+
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["input_file_name"] == "sample.pdf"
+    assert str(tmp_path) not in json.dumps(report)
+    for secret in SECRETS.values():
+        assert secret not in json.dumps(report)
+
+
+def test_redaction_strips_extras_by_default(sample, tmp_path) -> None:
+    output = tmp_path / "out.pdf"
+    report_path = tmp_path / "report.json"
+    code, out, _ = run_cli(
+        [str(sample), "-o", str(output), "--lang", "en", "--report", str(report_path)]
+    )
+    assert code == 0
+    assert output.exists()
+    assert "Also cleaned outside the page text" in out
+
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["residual"]["attachments_removed"] == 1
+    assert report["residual"]["outline_entries_removed"] == 1
+
+    with pymupdf.open(output) as doc:
+        assert doc.embfile_names() == []
+        assert doc.metadata.get("author") == ""
+
+
+def test_keep_attachments_flag(sample, tmp_path) -> None:
+    output = tmp_path / "out.pdf"
+    code, _, _ = run_cli(
+        [str(sample), "-o", str(output), "--lang", "en", "--keep-attachments"]
+    )
+    assert code == 0
+    with pymupdf.open(output) as doc:
+        assert doc.embfile_names() == ["secret.txt"]
+
+
+def test_keywords_file_with_bom_is_parsed(tmp_path) -> None:
+    pdf = tmp_path / "kw.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "Code: NEEDLE-42 appears here", fontsize=11)
+    doc.save(pdf)
+    doc.close()
+
+    keywords = tmp_path / "keywords.txt"
+    keywords.write_bytes("\ufeffNEEDLE-42\n# comment\n".encode("utf-8"))
+
+    output = tmp_path / "out.pdf"
+    code, out, _ = run_cli(
+        [str(pdf), "-o", str(output), "--lang", "en", "--keywords-file", str(keywords), "--rules", "email"]
+    )
+    assert code == 0
+    assert "1 hit" in out
+    with pymupdf.open(output) as result:
+        assert "NEEDLE-42" not in result[0].get_text()
+
+
+def test_same_input_and_output_is_rejected(sample) -> None:
+    code, _, err = run_cli([str(sample), "-o", str(sample), "--lang", "en"])
+    assert code == 2
+    assert "differ" in err
+
+
+def test_unknown_rule_is_rejected(sample, tmp_path) -> None:
+    code, _, err = run_cli([str(sample), "-o", str(tmp_path / "o.pdf"), "--rules", "email,nope"])
+    assert code == 2
+    assert "nope" in err
+
+
+def test_invalid_ocr_dpi_is_rejected(sample, tmp_path) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        main([str(sample), "-o", str(tmp_path / "o.pdf"), "--ocr-dpi", "20"])
+    assert excinfo.value.code == 2
+
+
+def test_encrypted_pdf_returns_exit_code_three(tmp_path) -> None:
+    encrypted = tmp_path / "locked.pdf"
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 72), "secret alice@example.com", fontsize=11)
+    doc.save(encrypted, encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="pw", owner_pw="pw")
+    doc.close()
+
+    code, _, err = run_cli([str(encrypted), "-o", str(tmp_path / "out.pdf"), "--lang", "en"])
+    assert code == 3
+    assert "password" in err.lower()

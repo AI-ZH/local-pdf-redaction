@@ -9,7 +9,7 @@ from typing import Sequence
 
 from . import __version__
 from .i18n import SUPPORTED_LANGUAGES, Translator, detect_language_from_argv
-from .patterns import ALL_RULES, DEFAULT_RULES
+from .patterns import ALL_RULES, parse_rules
 from .redactor import (
     EncryptedPDFError,
     OCRError,
@@ -20,6 +20,18 @@ from .redactor import (
 )
 
 
+def _ocr_dpi(value: str) -> int:
+    """argparse type that rejects unusable OCR resolutions early."""
+
+    try:
+        dpi = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"invalid int value: {value!r}") from exc
+    if not 72 <= dpi <= 600:
+        raise argparse.ArgumentTypeError(f"OCR DPI must be between 72 and 600, got {dpi}")
+    return dpi
+
+
 def _load_keywords(
     repeated: Sequence[str] | None, keywords_file: str | None, translator: Translator
 ) -> list[str]:
@@ -27,7 +39,9 @@ def _load_keywords(
     if keywords_file:
         path = Path(keywords_file)
         try:
-            with path.open("r", encoding="utf-8") as handle:
+            # utf-8-sig drops the BOM that Windows editors add, otherwise the
+            # first keyword would never match.
+            with path.open("r", encoding="utf-8-sig") as handle:
                 for line in handle:
                     value = line.strip()
                     if value and not value.startswith("#"):
@@ -76,7 +90,7 @@ def _build_parser(translator: Translator) -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--ocr-dpi",
-        type=int,
+        type=_ocr_dpi,
         default=300,
         help=translator.get("arg_ocr_dpi"),
     )
@@ -89,6 +103,11 @@ def _build_parser(translator: Translator) -> argparse.ArgumentParser:
         "--dry-run",
         action="store_true",
         help=translator.get("arg_dry_run"),
+    )
+    parser.add_argument(
+        "--keep-attachments",
+        action="store_true",
+        help=translator.get("arg_keep_attachments"),
     )
     parser.add_argument(
         "--force",
@@ -152,11 +171,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(translator.get("err_input_is_directory", path=input_path), file=sys.stderr)
         return 2
 
-    rules = [item.strip() for item in (args.rules or "").split(",") if item.strip()]
-    if "all" in rules:
-        rules = list(ALL_RULES)
-    elif not rules:
-        rules = list(DEFAULT_RULES)
+    rules = parse_rules(args.rules)
 
     unknown_rules = sorted(set(rules) - set(ALL_RULES))
     if unknown_rules:
@@ -213,6 +228,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 rules,
                 keywords,
                 translator.language,
+                strip_attachments=not args.keep_attachments,
                 **ocr_options,
             )
     except EncryptedPDFError:
@@ -252,6 +268,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(translator.get("msg_no_hits"))
 
     _print_warnings(report.get("warnings", []), translator)
+
+    residual = report.get("residual") or {}
+    if residual.get("total"):
+        print(
+            translator.get(
+                "msg_residual_cleanup",
+                attachments=residual.get("attachments_removed", 0),
+                outline=residual.get("outline_entries_removed", 0),
+                annotations=residual.get("annotations_removed", 0),
+                links=residual.get("links_removed", 0),
+                forms=residual.get("form_fields_cleared", 0),
+            )
+        )
 
     if args.report:
         report_path = Path(args.report).expanduser().resolve()

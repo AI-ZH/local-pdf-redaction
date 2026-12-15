@@ -35,12 +35,14 @@
   "err_same_output": "Os caminhos de entrada e saída devem ser diferentes para proteger o arquivo original.",
   "msg_ocr_page": "Página {page}: texto OCR usado para posicionar as correspondências.",
   "warn_scanned_page": "A página {page} contém pouco texto extraível e pode ser uma imagem digitalizada. Instale o Tesseract e execute novamente com --ocr para redigir os pixels da imagem.",
-  "warn_attachments": "O PDF contém {count} anexo(s) incorporado(s). A redação de texto não remove anexos; revise-os separadamente.",
+  "warn_attachments": "O PDF contém {count} anexo(s) incorporado(s). Eles são removidos na tarja real; use --keep-attachments para mantê-los.",
   "rule_email": "Endereços de e-mail.",
   "rule_phone_cn": "Números de celular da China continental, com prefixo +86 opcional.",
   "rule_id_card_cn": "Números de identidade de residente chinês com validação de dígito verificador.",
   "rule_bank_card": "Números de cartão bancário/pagamento validados pelo algoritmo de Luhn.",
   "rule_ipv4": "Endereços IPv4.",
   "rule_url_credentials": "URLs com nome de usuário ou senha incorporados.",
-  "rule_keyword": "Palavras-chave literais fornecidas pelo usuário."
+  "rule_keyword": "Palavras-chave literais fornecidas pelo usuário.",
+  "arg_keep_attachments": "Manter os anexos incorporados. Por padrão eles são removidos, pois um anexo pode conter o arquivo sensível original.",
+  "msg_residual_cleanup": "Também limpo fora do texto da página: {attachments} anexo(s), {outline} marcador(es), {annotations} anotação(ões), {links} link(s), {forms} campo(s) de formulário."
 }

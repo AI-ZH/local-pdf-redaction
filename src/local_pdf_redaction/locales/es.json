@@ -35,12 +35,14 @@
   "err_same_output": "Las rutas de entrada y salida deben ser distintas para proteger el archivo original.",
   "msg_ocr_page": "Página {page}: texto OCR usado para localizar coincidencias.",
   "warn_scanned_page": "La página {page} contiene poco texto extraíble y puede ser un escaneo. Instala Tesseract y vuelve a ejecutar con --ocr para redactar los píxeles.",
-  "warn_attachments": "El PDF contiene {count} adjunto(s) incrustado(s). La redacción de texto no elimina adjuntos; revíselos por separado.",
+  "warn_attachments": "El PDF contiene {count} archivo(s) adjunto(s) incrustado(s). Se eliminan al ejecutar el redactado real; use --keep-attachments para conservarlos.",
   "rule_email": "Direcciones de correo electrónico.",
   "rule_phone_cn": "Números móviles de China continental, con prefijo +86 opcional.",
   "rule_id_card_cn": "Números de identidad de residente chino con validación de dígito de control.",
   "rule_bank_card": "Números de tarjeta bancaria o de pago validados con Luhn.",
   "rule_ipv4": "Direcciones IPv4.",
   "rule_url_credentials": "URL con usuario o contraseña incrustados.",
-  "rule_keyword": "Palabras literales proporcionadas por el usuario."
+  "rule_keyword": "Palabras literales proporcionadas por el usuario.",
+  "arg_keep_attachments": "Conservar los archivos adjuntos incrustados. Por defecto se eliminan, porque un adjunto puede contener el archivo confidencial original.",
+  "msg_residual_cleanup": "También se limpiaron fuera del texto de la página: {attachments} adjunto(s), {outline} marcador(es), {annotations} anotación(es), {links} enlace(s), {forms} campo(s) de formulario."
 }

@@ -21,7 +21,7 @@ A black rectangle can hide text visually, but the original characters may still 
 
 The GitHub Pages site includes a browser-based workbench at [`/studio.html`](https://ai-zh.github.io/local-pdf-redaction/studio.html). It uses self-hosted MuPDF.js/WebAssembly to detect matches, let users confirm them, apply PDF redaction annotations, clean common metadata, and download the result without sending the file to a server.
 
-The browser beta currently targets selectable-text PDFs. Scanned-PDF OCR, batch processing, and advanced attachment/form cleanup remain CLI/roadmap capabilities.
+The browser beta targets selectable-text PDFs and now also purges embedded attachments, outline entries, annotations, links and form-field values. Scanned-PDF OCR and batch processing remain CLI/roadmap capabilities.
 
 > **License note:** the original project source is provided under the terms in [LICENSE](./LICENSE), but PyMuPDF, MuPDF, and MuPDF.js are distributed under AGPL-3.0/commercial dual licensing. Review those terms—or obtain an Artifex commercial license—before redistributing binaries, offering a hosted service, or using this project in proprietary software.
 
@@ -184,6 +184,8 @@ pdf-redact INPUT -o OUTPUT [options]
 --ocr-all-pages       OCR every page instead of only detected scans.
 --dry-run             Scan only; do not write an output PDF.
 --force               Overwrite an existing output file.
+--keep-attachments    Keep embedded PDF attachments (by default attachments, outline entries,
+                      annotations, links and form values containing sensitive data are purged).
 --list-rules          Show available detectors.
 --version             Show the version.
 ```
@@ -226,7 +228,7 @@ It does **not** store the original matched ID numbers, card numbers, phone numbe
 
 - **OCR accuracy**: scanned-page detection depends on image quality, rotation, language data, and DPI. OCR misses can still leave sensitive pixels visible, so manually review scanned output.
 - **Names and addresses**: these are context-dependent and prone to false positives; use `--keyword` for known terms.
-- **Embedded attachments**: text redaction does not delete file attachments. The tool reports detected attachments.
+- **Embedded attachments and residual structures**: attachments are deleted by default, and outline entries, annotations, links and form-field values holding sensitive data are purged. Pass `--keep-attachments` only when an attachment is genuinely needed, then review that attachment yourself.
 - **Encrypted PDFs**: password-protected files must be decrypted first; password cracking is intentionally unsupported.
 - **No absolute guarantee**: PDF generators, embedded fonts, annotations, layers, and attachments can behave differently. Review the output and test extraction yourself.
 

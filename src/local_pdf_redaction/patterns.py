@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import date
 from typing import Callable, Iterable
 
 EMAIL = "email"
@@ -51,14 +52,20 @@ def _digits(value: str) -> str:
 
 
 def is_valid_cn_id(value: str) -> bool:
-    code = value.strip().upper()
+    # The detector tolerates spaces and hyphens between digits, so normalize
+    # before validating; otherwise spaced IDs are silently dropped.
+    code = re.sub(r"[\s-]", "", value).upper()
     if not re.fullmatch(r"\d{17}[0-9X]", code):
         return False
 
-    year = int(code[6:10])
-    month = int(code[10:12])
-    day = int(code[12:14])
-    if not (1900 <= year <= 2100 and 1 <= month <= 12 and 1 <= day <= 31):
+    try:
+        year = int(code[6:10])
+        month = int(code[10:12])
+        day = int(code[12:14])
+        date(year, month, day)
+    except ValueError:
+        return False
+    if not 1900 <= year <= 2100:
         return False
 
     total = sum(int(code[i]) * _CN_ID_WEIGHTS[i] for i in range(17))
@@ -136,7 +143,7 @@ def parse_rules(value: str | None) -> list[str]:
     requested = [item.strip() for item in value.split(",") if item.strip()]
     if "all" in requested:
         return list(ALL_RULES)
-    return requested
+    return list(dict.fromkeys(requested))
 
 
 def detect_matches(
@@ -201,5 +208,11 @@ def mask_value(rule: str, value: str) -> str:
 
     if rule == URL_CREDENTIALS:
         return "***://***:***@***/***"
+
+    if rule == IPV4:
+        parts = value.split(".")
+        if len(parts) == 4:
+            return f"{parts[0]}.{parts[1]}.*.*"
+        return "***"
 
     return "***"

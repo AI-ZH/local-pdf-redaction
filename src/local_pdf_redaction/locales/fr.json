@@ -35,12 +35,14 @@
   "err_same_output": "Les chemins d'entrée et de sortie doivent différer pour protéger le fichier d'origine.",
   "msg_ocr_page": "Page {page} : texte OCR utilisé pour localiser les correspondances.",
   "warn_scanned_page": "La page {page} contient peu de texte extractible et peut être un scan. Installez Tesseract et relancez avec --ocr pour redacter les pixels de l'image.",
-  "warn_attachments": "Le PDF contient {count} pièce(s) jointe(s) intégrée(s). Le caviardage de texte ne les supprime pas ; vérifiez-les séparément.",
+  "warn_attachments": "Le PDF contient {count} pièce(s) jointe(s) intégrée(s). Elles sont supprimées lors d'un masquage réel ; utilisez --keep-attachments pour les conserver.",
   "rule_email": "Adresses e-mail.",
   "rule_phone_cn": "Numéros mobiles de Chine continentale, préfixe +86 optionnel.",
   "rule_id_card_cn": "Numéros de carte d'identité chinoise avec validation du chiffre de contrôle.",
   "rule_bank_card": "Numéros de carte bancaire/paiement validés par l'algorithme de Luhn.",
   "rule_ipv4": "Adresses IPv4.",
   "rule_url_credentials": "URL contenant un nom d'utilisateur ou un mot de passe intégré.",
-  "rule_keyword": "Mots-clés littéraux fournis par l'utilisateur."
+  "rule_keyword": "Mots-clés littéraux fournis par l'utilisateur.",
+  "arg_keep_attachments": "Conserver les pièces jointes intégrées. Elles sont supprimées par défaut, car une pièce jointe peut contenir le fichier sensible d'origine.",
+  "msg_residual_cleanup": "Nettoyage hors du texte des pages : {attachments} pièce(s) jointe(s), {outline} signet(s), {annotations} annotation(s), {links} lien(s), {forms} champ(s) de formulaire."
 }
