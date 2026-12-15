@@ -351,6 +351,7 @@
         <a href="#demo" data-i18n="nav_demo">演示</a>
         <a href="#features" data-i18n="nav_features">功能</a>
         <a href="#quickstart" data-i18n="nav_quickstart">快速开始</a>
+        <a href="studio.html" data-i18n="nav_web">网页版</a>
         <a href="#ocr" data-i18n="nav_ocr">OCR</a>
       </nav>
       <div class="nav-actions">
@@ -375,7 +376,10 @@
             Local PDF Redaction 是面向法律科技、合规和隐私场景的命令行工具：删除文本层、处理相交图片像素、清理元数据，并生成不含原始敏感值的掩码报告。
           </p>
           <div class="hero-cta">
-            <a class="btn btn-primary" href="https://github.com/AI-ZH/local-pdf-redaction" target="_blank" rel="noopener">
+            <a class="btn btn-primary" href="studio.html">
+              <span data-i18n="cta_web">在浏览器中脱敏</span>
+            </a>
+            <a class="btn" href="https://github.com/AI-ZH/local-pdf-redaction" target="_blank" rel="noopener">
               <span data-i18n="cta_github">查看 GitHub 仓库</span>
             </a>
             <a class="btn" href="https://github.com/AI-ZH/local-pdf-redaction/releases/download/v0.1.0/local-pdf-redaction-v0.1.0.zip">
@@ -383,7 +387,7 @@
             </a>
             <a class="btn btn-ghost" href="#quickstart"><span data-i18n="cta_start">快速开始</span></a>
           </div>
-          <p class="hero-note" data-i18n="hero_note">MIT License · Python 3.10+ · 支持中文、英语、西班牙语、法语、阿拉伯语、俄语、葡萄牙语 CLI。</p>
+          <p class="hero-note" data-i18n="hero_note">Python 3.10+ · 支持中文、英语、西班牙语、法语、阿拉伯语、俄语、葡萄牙语 CLI · PDF 引擎许可请见依赖说明。</p>
 
           <div class="stats">
             <div class="stat"><strong>100%</strong><span data-i18n="stat_local">本地处理，不上传文件</span></div>
@@ -566,7 +570,7 @@ pdf-redact examples/sample-sensitive.pdf \
 
   <footer>
     <div class="container footer-inner">
-      <span>© 2026 Local PDF Redaction Contributors · MIT License</span>
+      <span>© 2026 Local PDF Redaction Contributors · Source terms in LICENSE · MuPDF/PyMuPDF: AGPL-3.0 or commercial license</span>
       <div class="footer-links">
         <a href="https://github.com/AI-ZH/local-pdf-redaction" target="_blank" rel="noopener">GitHub</a>
         <a href="https://github.com/AI-ZH/local-pdf-redaction/issues" target="_blank" rel="noopener">Issues</a>
@@ -579,12 +583,12 @@ pdf-redact examples/sample-sensitive.pdf \
     const dictionaries = {
       zh: {
         meta_description: "本地优先的 PDF 真脱敏 CLI：删除文本层、OCR 扫描件、清理元数据并生成掩码报告。",
-        nav_demo: "演示", nav_features: "功能", nav_quickstart: "快速开始", nav_ocr: "OCR", nav_github: "GitHub",
+        nav_demo: "演示", nav_features: "功能", nav_quickstart: "快速开始", nav_web: "网页版", nav_ocr: "OCR", nav_github: "GitHub",
         hero_pill: "开源 · 本地优先 · 真脱敏",
         hero_title_1: "删掉 PDF 底层文字，", hero_title_2: "而不只是画黑框。",
         hero_lead: "Local PDF Redaction 是面向法律科技、合规和隐私场景的命令行工具：删除文本层、处理相交图片像素、清理元数据，并生成不含原始敏感值的掩码报告。",
-        cta_github: "查看 GitHub 仓库", cta_download: "下载 v0.1.0 ZIP", cta_start: "快速开始",
-        hero_note: "MIT License · Python 3.10+ · 支持中文、英语、西班牙语、法语、阿拉伯语、俄语、葡萄牙语 CLI。",
+        cta_web: "在浏览器中脱敏", cta_github: "查看 GitHub 仓库", cta_download: "下载 v0.1.0 ZIP", cta_start: "快速开始",
+        hero_note: "Python 3.10+ · 支持中文、英语、西班牙语、法语、阿拉伯语、俄语、葡萄牙语 CLI · PDF 引擎许可请见依赖说明。",
         stat_local: "本地处理，不上传文件", stat_langs: "种界面语言", stat_ocr: "扫描件可选识别",
         demo_eyebrow: "演示", demo_title: "一条命令完成扫描、定位、真脱敏和报告。", demo_desc: "以下演示使用程序生成的虚构数据，不包含真实个人信息。",
         before_label: "脱敏前", after_label: "脱敏后",
@@ -607,12 +611,12 @@ pdf-redact examples/sample-sensitive.pdf \
       },
       en: {
         meta_description: "Local-first PDF true redaction CLI with OCR, metadata cleanup, and masked reports.",
-        nav_demo: "Demo", nav_features: "Features", nav_quickstart: "Quick start", nav_ocr: "OCR", nav_github: "GitHub",
+        nav_demo: "Demo", nav_features: "Features", nav_quickstart: "Quick start", nav_web: "Web Beta", nav_ocr: "OCR", nav_github: "GitHub",
         hero_pill: "Open source · Local-first · True redaction",
         hero_title_1: "Remove the underlying PDF text,", hero_title_2: "not just paint over it.",
         hero_lead: "Local PDF Redaction is a command-line tool for legal-tech, compliance, and privacy workflows. It removes text-layer matches, processes touched image pixels, cleans metadata, and writes masked reports without raw secrets.",
-        cta_github: "Open GitHub repository", cta_download: "Download v0.1.0 ZIP", cta_start: "Quick start",
-        hero_note: "MIT License · Python 3.10+ · CLI in English, Simplified Chinese, Spanish, French, Arabic, Russian, and Portuguese.",
+        cta_web: "Redact in your browser", cta_github: "Open GitHub repository", cta_download: "Download v0.1.0 ZIP", cta_start: "Quick start",
+        hero_note: "Python 3.10+ · CLI in English, Simplified Chinese, Spanish, French, Arabic, Russian, and Portuguese · See dependency licenses for the PDF engine.",
         stat_local: "Files stay on your machine", stat_langs: "CLI languages", stat_ocr: "Optional scan OCR",
         demo_eyebrow: "Demo", demo_title: "Scan, locate, truly redact, and report in one command.", demo_desc: "The demo uses fully synthetic data and contains no real personal information.",
         before_label: "Before", after_label: "After",

@@ -6,14 +6,24 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![Local-first](https://img.shields.io/badge/data-local--first-purple)]()
 [![Official website](https://img.shields.io/badge/official-website-GitHub%20Pages-2ea44f)](https://ai-zh.github.io/local-pdf-redaction/)
+[![Browser beta](https://img.shields.io/badge/web-local%20PDF%20redaction-10b981)](https://ai-zh.github.io/local-pdf-redaction/studio.html)
 
 **Permanently remove sensitive text from PDFs — not just draw black boxes over it.**
 
-🌐 Official website: <https://ai-zh.github.io/local-pdf-redaction/>
+🌐 Official website: <https://ai-zh.github.io/local-pdf-redaction/>  
+🧪 Browser beta: <https://ai-zh.github.io/local-pdf-redaction/studio.html>
 
 A black rectangle can hide text visually, but the original characters may still remain in the PDF text layer and can be copied, searched, indexed, or extracted. Local PDF Redaction uses PyMuPDF redaction annotations to remove the underlying text, black out affected page pixels, clean document metadata, and produce a machine-readable report.
 
 > ⚠️ This is an early-stage tool. It helps automate redaction but does not guarantee legal compliance or perfect detection. Always manually review the output before sharing a document.
+
+## Browser beta
+
+The GitHub Pages site includes a browser-based workbench at [`/studio.html`](https://ai-zh.github.io/local-pdf-redaction/studio.html). It uses self-hosted MuPDF.js/WebAssembly to detect matches, let users confirm them, apply PDF redaction annotations, clean common metadata, and download the result without sending the file to a server.
+
+The browser beta currently targets selectable-text PDFs. Scanned-PDF OCR, batch processing, and advanced attachment/form cleanup remain CLI/roadmap capabilities.
+
+> **License note:** the original project source is provided under the terms in [LICENSE](./LICENSE), but PyMuPDF, MuPDF, and MuPDF.js are distributed under AGPL-3.0/commercial dual licensing. Review those terms—or obtain an Artifex commercial license—before redistributing binaries, offering a hosted service, or using this project in proprietary software.
 
 ## Terminal demo
 

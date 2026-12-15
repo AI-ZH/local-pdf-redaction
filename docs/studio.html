@@ -1,0 +1,957 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>浏览器脱敏工作台 — Local PDF Redaction</title>
+  <meta name="description" content="在浏览器本地识别并真脱敏 PDF。文件不上传服务器，基于 MuPDF.js/WASM 删除文本层并处理相交图像像素。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2316a34a'/%3E%3Cpath d='M28 51l14 14 30-32' fill='none' stroke='white' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #070d18;
+      --panel: rgba(15, 23, 42, .82);
+      --panel-solid: #0f172a;
+      --line: rgba(148, 163, 184, .18);
+      --text: #e5edf8;
+      --muted: #9aa8bd;
+      --green: #34d399;
+      --green-strong: #10b981;
+      --blue: #60a5fa;
+      --amber: #fbbf24;
+      --red: #fb7185;
+      --violet: #a78bfa;
+      --shadow: 0 24px 80px rgba(0, 0, 0, .36);
+      --radius: 22px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 10% -10%, rgba(52, 211, 153, .16), transparent 32rem),
+        radial-gradient(circle at 92% 0%, rgba(96, 165, 250, .16), transparent 34rem),
+        var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.65;
+    }
+    a { color: inherit; text-decoration: none; }
+    code { font-family: "SFMono-Regular", Consolas, Menlo, monospace; }
+    .container { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+    .nav {
+      position: sticky; top: 0; z-index: 20;
+      border-bottom: 1px solid var(--line);
+      background: rgba(7, 13, 24, .8);
+      backdrop-filter: blur(18px);
+    }
+    .nav-inner { min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+    .brand { display: inline-flex; align-items: center; gap: 11px; font-weight: 850; letter-spacing: -.02em; }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+      background: linear-gradient(135deg, var(--green), var(--blue)); color: #052e22; font-weight: 950;
+    }
+    .nav-links { display: flex; gap: 20px; color: var(--muted); font-size: 14px; }
+    .nav-links a:hover { color: var(--text); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 42px; padding: 0 17px; border-radius: 999px; border: 1px solid var(--line);
+      background: rgba(255,255,255,.045); color: var(--text); font-weight: 750; font-size: 14px;
+      cursor: pointer; transition: transform .18s ease, border-color .18s ease, background .18s ease, opacity .18s;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); border-color: rgba(148,163,184,.42); background: rgba(255,255,255,.08); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-primary {
+      color: #04140f; border-color: transparent;
+      background: linear-gradient(135deg, var(--green), #6ee7b7);
+      box-shadow: 0 12px 34px rgba(16,185,129,.25);
+    }
+    .btn-danger {
+      color: #2a0710; border-color: transparent;
+      background: linear-gradient(135deg, #fb7185, #fda4af);
+      box-shadow: 0 12px 34px rgba(244,63,94,.22);
+    }
+    .btn-ghost { background: transparent; }
+    .btn.small { min-height: 34px; padding: 0 13px; font-size: 13px; }
+
+    main { padding: 54px 0 80px; }
+    .hero { margin-bottom: 30px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px; margin-bottom: 16px;
+      padding: 7px 13px; border: 1px solid rgba(52,211,153,.28); border-radius: 999px;
+      background: rgba(16,185,129,.09); color: #a7f3d0; font-size: 13px; font-weight: 750;
+    }
+    .pill-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 14px var(--green); }
+    h1 { margin: 0 0 14px; font-size: clamp(34px, 5vw, 56px); line-height: 1.08; letter-spacing: -.05em; }
+    .gradient { background: linear-gradient(92deg, #6ee7b7, #60a5fa 55%, #c4b5fd); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .lead { max-width: 780px; margin: 0; color: var(--muted); font-size: 17px; }
+
+    .layout { display: grid; grid-template-columns: 1.15fr .85fr; gap: 18px; align-items: start; }
+    .panel {
+      border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+      box-shadow: var(--shadow); padding: 24px;
+    }
+    .panel h2 { margin: 0 0 8px; font-size: 22px; letter-spacing: -.02em; }
+    .panel .sub { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
+
+    .dropzone {
+      border: 1.5px dashed rgba(148,163,184,.38); border-radius: 18px; padding: 30px 20px;
+      text-align: center; background: rgba(255,255,255,.025); cursor: pointer;
+      transition: border-color .18s, background .18s, transform .18s;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--green); background: rgba(16,185,129,.08); transform: translateY(-1px); }
+    .upload-icon { font-size: 34px; line-height: 1; margin-bottom: 12px; }
+    .dropzone strong { display: block; font-size: 16px; }
+    .dropzone span { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
+    input[type="file"] { display: none; }
+    .file-meta {
+      display: none; margin-top: 14px; padding: 13px 14px; border: 1px solid var(--line);
+      border-radius: 14px; background: rgba(255,255,255,.035); font-size: 14px;
+    }
+    .file-meta.show { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 750; }
+    .file-size { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+    .options { margin-top: 20px; display: grid; gap: 14px; }
+    .check-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    .check {
+      display: flex; align-items: flex-start; gap: 9px; padding: 11px 12px;
+      border: 1px solid var(--line); border-radius: 13px; background: rgba(255,255,255,.025);
+      cursor: pointer; font-size: 14px;
+    }
+    .check input { margin-top: 4px; accent-color: var(--green); }
+    .check small { display: block; color: var(--muted); font-size: 12px; }
+    label.field { display: grid; gap: 7px; font-size: 14px; font-weight: 750; }
+    input[type="text"] {
+      width: 100%; min-height: 42px; border: 1px solid var(--line); border-radius: 12px;
+      background: rgba(2,6,23,.55); color: var(--text); padding: 0 13px; font-size: 14px; outline: none;
+    }
+    input[type="text"]:focus { border-color: rgba(52,211,153,.65); box-shadow: 0 0 0 3px rgba(52,211,153,.12); }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+    .status { margin-top: 14px; font-size: 13px; color: var(--muted); min-height: 22px; }
+    .status.error { color: #fda4af; }
+    .status.success { color: #6ee7b7; }
+    .progress { height: 7px; overflow: hidden; border-radius: 999px; background: rgba(148,163,184,.16); margin-top: 12px; display: none; }
+    .progress.show { display: block; }
+    .progress i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--green), var(--blue)); transition: width .25s; }
+
+    .privacy-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 13px; }
+    .privacy-list li { display: flex; gap: 11px; color: var(--muted); font-size: 14px; }
+    .privacy-list b { color: var(--text); }
+    .tick { color: var(--green); font-weight: 950; }
+    .warn-box {
+      margin-top: 16px; padding: 13px 14px; border: 1px solid rgba(251,191,36,.28);
+      background: rgba(251,191,36,.08); border-radius: 14px; color: #fde68a; font-size: 13px;
+    }
+
+    .review, .result { margin-top: 22px; display: none; }
+    .review.show, .result.show { display: block; }
+    .review-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
+    .summary { display: flex; flex-wrap: wrap; gap: 9px; }
+    .chip {
+      padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px;
+      background: rgba(255,255,255,.04); color: var(--muted); font-size: 12px; font-weight: 750;
+    }
+    .chip strong { color: var(--text); }
+    .hit-groups { display: grid; gap: 14px; max-height: 430px; overflow: auto; padding-right: 4px; }
+    .hit-group h3 { margin: 0 0 8px; color: var(--muted); font-size: 13px; letter-spacing: .04em; }
+    .hit-list { display: grid; gap: 8px; }
+    .hit {
+      display: grid; grid-template-columns: auto auto auto 1fr; align-items: center; gap: 10px;
+      padding: 10px 12px; border: 1px solid var(--line); border-radius: 13px;
+      background: rgba(255,255,255,.028); font-size: 13px; cursor: pointer;
+    }
+    .hit:hover { background: rgba(255,255,255,.055); }
+    .hit input { accent-color: var(--green); }
+    .page-tag { color: var(--muted); font-size: 12px; min-width: 34px; }
+    .badge {
+      justify-self: start; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 850;
+      border: 1px solid transparent; white-space: nowrap;
+    }
+    .badge.email { color: #bae6fd; background: rgba(56,189,248,.13); border-color: rgba(56,189,248,.25); }
+    .badge.phone_cn { color: #bbf7d0; background: rgba(34,197,94,.13); border-color: rgba(34,197,94,.25); }
+    .badge.id_card_cn { color: #fecaca; background: rgba(244,63,94,.13); border-color: rgba(244,63,94,.25); }
+    .badge.bank_card { color: #fed7aa; background: rgba(249,115,22,.13); border-color: rgba(249,115,22,.25); }
+    .badge.ipv4, .badge.url_credentials { color: #ddd6fe; background: rgba(139,92,246,.14); border-color: rgba(139,92,246,.27); }
+    .badge.keyword { color: #fde68a; background: rgba(251,191,36,.13); border-color: rgba(251,191,36,.25); }
+    .masked { color: #cbd5e1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .review-footer { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 18px; }
+    .selected-count { color: var(--muted); font-size: 13px; }
+    .selected-count strong { color: var(--green); }
+
+    .result-box { text-align: center; padding: 30px 20px; }
+    .result-icon { width: 58px; height: 58px; margin: 0 auto 14px; border-radius: 18px; display: grid; place-items: center; background: rgba(52,211,153,.13); color: var(--green); font-size: 28px; }
+    .result-box h2 { margin-bottom: 8px; }
+    .result-box p { color: var(--muted); margin: 0 auto 20px; max-width: 680px; }
+    .result-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+    .report-details { margin-top: 18px; text-align: left; }
+    .report-details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+    pre.report {
+      max-height: 260px; overflow: auto; padding: 14px; border-radius: 14px;
+      background: rgba(2,6,23,.62); border: 1px solid var(--line); color: #cbd5e1; font-size: 12px;
+    }
+    .footer-note { margin-top: 26px; color: var(--muted); font-size: 12px; text-align: center; }
+    .footer-note a { color: #a7f3d0; }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 600px) {
+      .container { width: min(100% - 28px, 1120px); }
+      main { padding-top: 38px; }
+      .panel { padding: 19px; border-radius: 18px; }
+      .check-grid { grid-template-columns: 1fr; }
+      .hit { grid-template-columns: auto auto 1fr; }
+      .hit .badge { grid-column: 3; justify-self: start; }
+      .hit .masked { grid-column: 2 / -1; }
+      .actions .btn, .review-footer .btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="./index.html">
+        <span class="brand-mark">R</span>
+        <span>Local PDF Redaction</span>
+      </a>
+      <div class="nav-links">
+        <a href="./index.html">返回官网</a>
+        <a href="https://github.com/AI-ZH/local-pdf-redaction" target="_blank" rel="noopener">GitHub</a>
+        <a href="./index.html#quickstart">CLI 版本</a>
+      </div>
+      <a class="btn btn-primary small" href="https://github.com/AI-ZH/local-pdf-redaction" target="_blank" rel="noopener">Star on GitHub</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <section class="hero">
+      <div class="pill"><span class="pill-dot"></span>浏览器 Beta · 文件不离开当前设备</div>
+      <h1>上传 PDF，<span class="gradient">在本机完成真脱敏。</span></h1>
+      <p class="lead">
+        识别邮箱、手机号、身份证、银行卡等内容，逐项确认后通过 PDF Redaction 注解删除文本层，
+        并处理相交图像像素与常见元数据。所有解析和导出均在浏览器中完成，不需要后端上传。
+      </p>
+    </section>
+
+    <div class="layout">
+      <section class="panel" aria-labelledby="upload-title">
+        <h2 id="upload-title">1. 选择 PDF 与规则</h2>
+        <p class="sub">第一版最适合可复制文本型 PDF；扫描件 OCR、批量处理将在后续版本接入。</p>
+
+        <label class="dropzone" id="dropzone" for="fileInput">
+          <div class="upload-icon">⇪</div>
+          <strong>点击选择或拖入 PDF</strong>
+          <span>建议先使用敏感样例文件测试；文件仅在本地浏览器内存中处理。</span>
+          <input id="fileInput" type="file" accept=".pdf,application/pdf">
+        </label>
+
+        <div class="file-meta" id="fileMeta">
+          <div style="min-width:0">
+            <div class="file-name" id="fileName"></div>
+            <div class="file-size" id="fileSize"></div>
+          </div>
+          <button class="btn small btn-ghost" id="removeFile" type="button">移除</button>
+        </div>
+
+        <div class="options">
+          <div class="check-grid">
+            <label class="check"><input type="checkbox" value="email" checked><span>邮箱<small>邮箱地址与域名</small></span></label>
+            <label class="check"><input type="checkbox" value="phone_cn" checked><span>中国手机号<small>兼容空格、连字符和 +86</small></span></label>
+            <label class="check"><input type="checkbox" value="id_card_cn" checked><span>身份证号<small>含校验位验证</small></span></label>
+            <label class="check"><input type="checkbox" value="bank_card" checked><span>银行卡号<small>含 Luhn 校验</small></span></label>
+            <label class="check"><input type="checkbox" value="ipv4"><span>IPv4 地址<small>可选规则</small></span></label>
+            <label class="check"><input type="checkbox" value="url_credentials"><span>URL 凭据<small>网址中的用户名密码</small></span></label>
+          </div>
+          <label class="field">
+            额外关键词（可选）
+            <input id="keywords" type="text" placeholder="多个词用英文逗号分隔，例如 PROJECT-ALPHA, 内部代号">
+          </label>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary" id="analyzeBtn" type="button" disabled>开始识别</button>
+          <a class="btn btn-ghost" href="sample-sensitive.pdf" download>下载虚构测试 PDF</a>
+        </div>
+        <div class="progress" id="progress"><i id="progressBar"></i></div>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+      </section>
+
+      <aside class="panel" aria-labelledby="privacy-title">
+        <h2 id="privacy-title">隐私与边界</h2>
+        <p class="sub">请在处理前阅读，避免把“画黑框”误认为彻底删除。</p>
+        <ul class="privacy-list">
+          <li><span class="tick">✓</span><span><b>本地处理：</b>不会把 PDF 上传到服务器；刷新或关闭页面后，内存中的文件会释放。</span></li>
+          <li><span class="tick">✓</span><span><b>删除文本层：</b>命中文字通过 Redaction 注解移除，而不是只覆盖黑色矩形。</span></li>
+          <li><span class="tick">✓</span><span><b>图像像素：</b>与脱敏区域相交的图像像素会按 MuPDF 策略处理。</span></li>
+          <li><span class="tick">✓</span><span><b>元数据：</b>导出时尝试删除 Info 字典与 XMP Metadata。</span></li>
+        </ul>
+        <div class="warn-box">
+          扫描件、拍照 PDF 或文字已转成曲线的文件，本 Beta 暂不执行 OCR；低文本页面会明确提示。加密 PDF、附件、表单字段和嵌入文件也需要额外检查。
+        </div>
+        <div class="warn-box" style="border-color:rgba(96,165,250,.25);background:rgba(96,165,250,.08);color:#bfdbfe">
+          网页引擎使用 MuPDF.js / MuPDF，其许可为 AGPL-3.0 或商业双授权；CLI 依赖 PyMuPDF 时同样需要核对许可。
+        </div>
+      </aside>
+    </div>
+
+    <section class="panel review" id="review" aria-labelledby="review-title">
+      <div class="review-head">
+        <div>
+          <h2 id="review-title">2. 确认要删除的内容</h2>
+          <p class="sub" style="margin-bottom:0">默认全选；可取消误报项。列表只显示掩码，不展示完整敏感值。</p>
+        </div>
+        <div class="summary" id="summary"></div>
+      </div>
+      <div class="hit-groups" id="hitGroups"></div>
+      <div class="review-footer">
+        <div class="selected-count">已选择 <strong id="selectedCount">0</strong> 项执行真脱敏</div>
+        <div class="actions" style="margin:0">
+          <button class="btn btn-ghost" id="selectAllBtn" type="button">全选</button>
+          <button class="btn btn-danger" id="redactBtn" type="button">生成脱敏 PDF</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel result" id="result" aria-labelledby="result-title">
+      <div class="result-box">
+        <div class="result-icon">✓</div>
+        <h2 id="result-title">3. 下载并复核</h2>
+        <p id="resultText">脱敏 PDF 已在本地生成。请打开文件搜索原敏感词、复制文本并检查页面图像，确认无误后再外发。</p>
+        <div class="result-actions">
+          <a class="btn btn-primary" id="downloadPdf" download>下载脱敏 PDF</a>
+          <a class="btn" id="downloadReport" download>下载 JSON 报告</a>
+          <button class="btn btn-ghost" id="restartBtn" type="button">处理另一个文件</button>
+        </div>
+        <details class="report-details">
+          <summary>查看不含原始敏感值的报告</summary>
+          <pre class="report" id="reportPreview"></pre>
+        </details>
+      </div>
+    </section>
+
+    <p class="footer-note">
+      基于 <a href="https://mupdf.readthedocs.io/" target="_blank" rel="noopener">MuPDF.js</a> 在浏览器端处理 ·
+      命令行/OCR 版本见 <a href="./index.html">项目官网</a> ·
+      <a href="https://github.com/AI-ZH/local-pdf-redaction" target="_blank" rel="noopener">GitHub 仓库</a>
+    </p>
+  </main>
+
+  <script type="module">
+    const MU_PDF_SOURCES = [
+      "./vendor/mupdf/mupdf.js",
+      "https://fastly.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js",
+      "https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js"
+    ];
+
+    const RULE_META = {
+      email: { label: "邮箱", className: "email", priority: 80 },
+      phone_cn: { label: "手机号", className: "phone_cn", priority: 70 },
+      id_card_cn: { label: "身份证", className: "id_card_cn", priority: 100 },
+      bank_card: { label: "银行卡", className: "bank_card", priority: 90 },
+      ipv4: { label: "IPv4", className: "ipv4", priority: 60 },
+      url_credentials: { label: "URL 凭据", className: "url_credentials", priority: 95 },
+      keyword: { label: "关键词", className: "keyword", priority: 100 }
+    };
+
+    const PATTERNS = {
+      email: /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9.-])/g,
+      phone_cn: /(?<!\d)(?:\+?86[-\s]?)?1[3-9](?:\d[-\s]?){9}(?!\d)/g,
+      id_card_cn: /(?<![0-9A-Za-z])(?:\d[ \t-]?){17}[0-9Xx](?![0-9A-Za-z])/g,
+      bank_card: /(?<!\d)(?:\d[ -]?){15,18}\d(?![\d])/g,
+      ipv4: /(?<!\d)(?:\d{1,3}\.){3}\d{1,3}(?!\d)/g,
+      url_credentials: /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@[^\s/]+/g
+    };
+
+    const CN_ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
+    const CN_ID_CHECKS = "10X98765432";
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      dropzone: $("dropzone"), fileInput: $("fileInput"), fileMeta: $("fileMeta"),
+      fileName: $("fileName"), fileSize: $("fileSize"), removeFile: $("removeFile"),
+      keywords: $("keywords"), analyzeBtn: $("analyzeBtn"),
+      status: $("status"), progress: $("progress"), progressBar: $("progressBar"),
+      review: $("review"), summary: $("summary"), hitGroups: $("hitGroups"),
+      selectedCount: $("selectedCount"), selectAllBtn: $("selectAllBtn"), redactBtn: $("redactBtn"),
+      result: $("result"), resultText: $("resultText"), downloadPdf: $("downloadPdf"),
+      downloadReport: $("downloadReport"), reportPreview: $("reportPreview"), restartBtn: $("restartBtn")
+    };
+
+    const state = {
+      file: null,
+      buffer: null,
+      pageCount: 0,
+      hits: [],
+      warnings: [],
+      outputUrl: null,
+      reportUrl: null,
+      report: null,
+      mupdf: null
+    };
+
+    function setStatus(message, type = "") {
+      els.status.textContent = message || "";
+      els.status.className = "status" + (type ? ` ${type}` : "");
+    }
+
+    function setProgress(value) {
+      if (value === null) {
+        els.progress.classList.remove("show");
+        els.progressBar.style.width = "0";
+      } else {
+        els.progress.classList.add("show");
+        els.progressBar.style.width = `${Math.max(0, Math.min(100, value))}%`;
+      }
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+    }
+
+    function digits(value) {
+      return value.replace(/\D/g, "");
+    }
+
+    function validCnId(value) {
+      const code = value.trim().toUpperCase();
+      if (!/^\d{17}[0-9X]$/.test(code)) return false;
+      const year = Number(code.slice(6, 10));
+      const month = Number(code.slice(10, 12));
+      const day = Number(code.slice(12, 14));
+      if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+      let total = 0;
+      for (let i = 0; i < 17; i += 1) total += Number(code[i]) * CN_ID_WEIGHTS[i];
+      return CN_ID_CHECKS[total % 11] === code[17];
+    }
+
+    function validLuhn(value) {
+      const nums = digits(value);
+      if (nums.length < 13 || nums.length > 19) return false;
+      let sum = 0;
+      const parity = nums.length % 2;
+      for (let i = 0; i < nums.length; i += 1) {
+        let n = Number(nums[i]);
+        if (i % 2 === parity) {
+          n *= 2;
+          if (n > 9) n -= 9;
+        }
+        sum += n;
+      }
+      return sum % 10 === 0;
+    }
+
+    function validIpv4(value) {
+      const parts = value.split(".");
+      if (parts.length !== 4) return false;
+      return parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255);
+    }
+
+    function maskValue(rule, value) {
+      if (rule === "email" && value.includes("@")) {
+        const [local, domain] = value.split("@");
+        return `${local[0] || "*"}***@${domain}`;
+      }
+      if (["phone_cn", "id_card_cn", "bank_card"].includes(rule)) {
+        const nums = digits(value);
+        if (nums.length >= 8) return `${nums.slice(0, 3)}${"*".repeat(nums.length - 5)}${nums.slice(-2)}`;
+        return "***";
+      }
+      if (rule === "url_credentials") return "***://***:***@***/***";
+      if (rule === "keyword") return "自定义关键词";
+      return "***";
+    }
+
+    function escapeRegExp(value) {
+      return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function detectMatches(text, enabledRules, keywords) {
+      const candidates = [];
+
+      for (const rule of enabledRules) {
+        const source = PATTERNS[rule];
+        if (!source) continue;
+        source.lastIndex = 0;
+        let found;
+        while ((found = source.exec(text)) !== null) {
+          const value = found[0];
+          let valid = true;
+          if (rule === "phone_cn") valid = [11, 13].includes(digits(value).length);
+          if (rule === "id_card_cn") valid = validCnId(value);
+          if (rule === "bank_card") valid = validLuhn(value);
+          if (rule === "ipv4") valid = validIpv4(value);
+          if (valid) {
+            candidates.push({
+              rule, start: found.index, end: found.index + value.length,
+              value, priority: RULE_META[rule].priority
+            });
+          }
+          if (found.index === source.lastIndex) source.lastIndex += 1;
+        }
+      }
+
+      for (const rawKeyword of keywords) {
+        const keyword = rawKeyword.trim();
+        if (!keyword) continue;
+        const re = new RegExp(escapeRegExp(keyword), "gi");
+        let found;
+        while ((found = re.exec(text)) !== null) {
+          candidates.push({
+            rule: "keyword", start: found.index, end: found.index + found[0].length,
+            value: found[0], priority: RULE_META.keyword.priority
+          });
+          if (found.index === re.lastIndex) re.lastIndex += 1;
+        }
+      }
+
+      candidates.sort((a, b) =>
+        a.start - b.start ||
+        (b.end - b.start) - (a.end - a.start) ||
+        b.priority - a.priority ||
+        a.rule.localeCompare(b.rule)
+      );
+
+      const selected = [];
+      for (const candidate of candidates) {
+        const overlaps = selected.some((existing) =>
+          candidate.start < existing.end && candidate.end > existing.start
+        );
+        if (!overlaps) selected.push(candidate);
+      }
+      return selected.sort((a, b) => a.start - b.start);
+    }
+
+    function quadRect(quad, padding = 0.8) {
+      const q = Array.from(quad);
+      const xs = [q[0], q[2], q[4], q[6]];
+      const ys = [q[1], q[3], q[5], q[7]];
+      return [
+        Math.min(...xs) - padding,
+        Math.min(...ys) - padding,
+        Math.max(...xs) + padding,
+        Math.max(...ys) + padding
+      ];
+    }
+
+    function rectsForMatch(chars, start, end) {
+      const rects = [];
+      let current = null;
+
+      const flush = () => {
+        if (current) rects.push(current);
+        current = null;
+      };
+
+      for (let i = start; i < end; i += 1) {
+        const ch = chars[i];
+        if (!ch || !ch.quad) {
+          flush();
+          continue;
+        }
+        const r = quadRect(ch.quad);
+        if (!current) {
+          current = r;
+          continue;
+        }
+        const verticalOverlap = r[1] < current[3] && r[3] > current[1];
+        if (verticalOverlap) {
+          current = [
+            Math.min(current[0], r[0]),
+            Math.min(current[1], r[1]),
+            Math.max(current[2], r[2]),
+            Math.max(current[3], r[3])
+          ];
+        } else {
+          flush();
+          current = r;
+        }
+      }
+      flush();
+      return rects;
+    }
+
+    async function loadMupdf() {
+      if (state.mupdf) return state.mupdf;
+      let lastError = null;
+      for (const url of MU_PDF_SOURCES) {
+        try {
+          const mod = await import(url);
+          state.mupdf = mod.default || mod;
+          return state.mupdf;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      throw new Error(`PDF 引擎加载失败，请检查网络后重试。${lastError?.message || ""}`);
+    }
+
+    async function analyzePdf() {
+      if (!state.buffer) return;
+      const enabledRules = [...document.querySelectorAll('.check input:checked')].map((input) => input.value);
+      const keywords = els.keywords.value.split(",");
+      if (!enabledRules.length && !keywords.some((k) => k.trim())) {
+        setStatus("请至少选择一个检测规则，或填写一个额外关键词。", "error");
+        return;
+      }
+
+      els.analyzeBtn.disabled = true;
+      els.redactBtn.disabled = true;
+      setStatus("正在加载 PDF 引擎…");
+      setProgress(8);
+      state.hits = [];
+      state.warnings = [];
+
+      let doc = null;
+      try {
+        const mupdf = await loadMupdf();
+        setProgress(18);
+        await new Promise(requestAnimationFrame);
+
+        doc = mupdf.Document.openDocument(state.buffer.slice(0), "application/pdf").asPDF();
+        if (!doc) throw new Error("当前文件不是有效的 PDF。");
+        if (doc.needsPassword()) throw new Error("加密 PDF 暂不支持，请先解除打开密码后再试。");
+
+        const pageCount = doc.countPages();
+        state.pageCount = pageCount;
+        const hitMap = new Map();
+
+        for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
+          const page = doc.loadPage(pageIndex);
+          const textPage = page.toStructuredText("preserve-whitespace");
+          let text = "";
+          const chars = [];
+
+          textPage.walk({
+            onChar(c, origin, font, size, quad) {
+              text += c;
+              chars.push({ quad, size });
+            },
+            endLine() {
+              text += "\n";
+              chars.push(null);
+            }
+          });
+
+          if (text.trim().length < 20) {
+            state.warnings.push(`第 ${pageIndex + 1} 页可提取文本很少，可能是扫描件或图片型 PDF；浏览器 Beta 暂不执行 OCR。`);
+          }
+
+          const matches = detectMatches(text, enabledRules, keywords);
+          for (const match of matches) {
+            const rects = rectsForMatch(chars, match.start, match.end);
+            if (!rects.length) continue;
+            state.hits.push({
+              id: `p${pageIndex + 1}-${match.start}-${match.end}-${match.rule}`,
+              page: pageIndex + 1,
+              rule: match.rule,
+              masked: maskValue(match.rule, match.value),
+              rects,
+              selected: true
+            });
+          }
+
+          textPage.destroy?.();
+          page.destroy?.();
+          setProgress(18 + Math.round(((pageIndex + 1) / pageCount) * 72));
+          if (pageIndex % 5 === 4) await new Promise(requestAnimationFrame);
+        }
+
+        doc.destroy?.();
+        doc = null;
+        setProgress(100);
+        renderReview();
+      } catch (error) {
+        console.error(error);
+        setStatus(error.message || "识别失败，请确认文件未损坏且不是加密 PDF。", "error");
+        setProgress(null);
+      } finally {
+        if (doc) {
+          try { doc.destroy?.(); } catch {}
+        }
+        els.analyzeBtn.disabled = false;
+        setTimeout(() => setProgress(null), 500);
+      }
+    }
+
+    function renderReview() {
+      els.review.classList.add("show");
+      els.result.classList.remove("show");
+
+      const total = state.hits.length;
+      const pagesWithHits = new Set(state.hits.map((h) => h.page)).size;
+      els.summary.innerHTML = `
+        <span class="chip"><strong>${state.pageCount}</strong> 页</span>
+        <span class="chip"><strong>${total}</strong> 个候选命中</span>
+        <span class="chip"><strong>${pagesWithHits}</strong> 页包含命中</span>
+      `;
+
+      if (!total) {
+        els.hitGroups.innerHTML = `
+          <div class="warn-box" style="margin-top:0">
+            未发现符合当前规则的文本。你仍可生成“仅清理元数据”的 PDF；如果文件是扫描件，请等待 OCR 版本或使用桌面 CLI。
+          </div>`;
+      } else {
+        const groups = new Map();
+        for (const hit of state.hits) {
+          if (!groups.has(hit.page)) groups.set(hit.page, []);
+          groups.get(hit.page).push(hit);
+        }
+
+        els.hitGroups.innerHTML = "";
+        for (const [page, hits] of [...groups.entries()].sort((a, b) => a[0] - b[0])) {
+          const group = document.createElement("div");
+          group.className = "hit-group";
+          const title = document.createElement("h3");
+          title.textContent = `第 ${page} 页 · ${hits.length} 项`;
+          group.appendChild(title);
+
+          const list = document.createElement("div");
+          list.className = "hit-list";
+          for (const hit of hits) {
+            const label = document.createElement("label");
+            label.className = "hit";
+
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = hit.selected;
+            checkbox.dataset.id = hit.id;
+            checkbox.addEventListener("change", () => {
+              hit.selected = checkbox.checked;
+              updateSelectedCount();
+            });
+
+            const pageTag = document.createElement("span");
+            pageTag.className = "page-tag";
+            pageTag.textContent = `P${hit.page}`;
+
+            const badge = document.createElement("span");
+            badge.className = `badge ${RULE_META[hit.rule]?.className || ""}`;
+            badge.textContent = RULE_META[hit.rule]?.label || hit.rule;
+
+            const masked = document.createElement("code");
+            masked.className = "masked";
+            masked.textContent = hit.masked;
+
+            label.append(checkbox, pageTag, badge, masked);
+            list.appendChild(label);
+          }
+          group.appendChild(list);
+          els.hitGroups.appendChild(group);
+        }
+      }
+
+      updateSelectedCount();
+      els.review.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function updateSelectedCount() {
+      const count = state.hits.filter((h) => h.selected).length;
+      els.selectedCount.textContent = String(count);
+      els.redactBtn.disabled = false;
+      els.redactBtn.textContent = count > 0 ? `生成脱敏 PDF（${count} 项）` : "仅清理元数据并导出";
+      els.selectAllBtn.textContent = state.hits.every((h) => h.selected) && state.hits.length ? "全部取消" : "全选";
+    }
+
+    function sanitizeMetadata(doc) {
+      try {
+        const trailer = doc.getTrailer();
+        if (trailer.get("Info")) trailer.delete("Info");
+      } catch (error) {
+        console.warn("Info metadata cleanup failed", error);
+      }
+      try {
+        const root = doc.getTrailer().get("Root");
+        if (root && root.get("Metadata")) root.delete("Metadata");
+      } catch (error) {
+        console.warn("XMP metadata cleanup failed", error);
+      }
+    }
+
+    function buildReport(selectedHits, outputName) {
+      const byRule = {};
+      for (const hit of selectedHits) byRule[hit.rule] = (byRule[hit.rule] || 0) + 1;
+      return {
+        tool: "local-pdf-redaction web beta",
+        generated_at: new Date().toISOString(),
+        source_file_name: state.file.name,
+        output_file_name: outputName,
+        pages: state.pageCount,
+        detected_candidates: state.hits.length,
+        redacted_hits: selectedHits.length,
+        selected_by_rule: byRule,
+        warnings: state.warnings,
+        metadata_cleanup: { info_dictionary_removed: true, xmp_metadata_removed: true },
+        engine: "MuPDF.js WASM",
+        notice: "Report intentionally excludes raw matched values. Please manually verify the output before distribution."
+      };
+    }
+
+    function revokeOutputUrls() {
+      if (state.outputUrl) URL.revokeObjectURL(state.outputUrl);
+      if (state.reportUrl) URL.revokeObjectURL(state.reportUrl);
+      state.outputUrl = null;
+      state.reportUrl = null;
+    }
+
+    async function applyRedactions() {
+      const selectedHits = state.hits.filter((h) => h.selected);
+      els.redactBtn.disabled = true;
+      setStatus(selectedHits.length ? "正在删除文本层并处理相交像素…" : "正在清理元数据并导出…");
+      setProgress(12);
+
+      let doc = null;
+      try {
+        const mupdf = await loadMupdf();
+        doc = mupdf.Document.openDocument(state.buffer.slice(0), "application/pdf").asPDF();
+        if (doc.needsPassword()) throw new Error("加密 PDF 暂不支持。");
+
+        const byPage = new Map();
+        for (const hit of selectedHits) {
+          if (!byPage.has(hit.page - 1)) byPage.set(hit.page - 1, []);
+          byPage.get(hit.page - 1).push(hit);
+        }
+
+        const pageCount = doc.countPages();
+        for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
+          const page = doc.loadPage(pageIndex);
+          for (const hit of byPage.get(pageIndex) || []) {
+            for (const rect of hit.rects) {
+              const annot = page.createAnnotation("Redact");
+              annot.setRect(rect);
+              try {
+                annot.setInteriorColor([0, 0, 0]);
+                annot.setColor([0, 0, 0]);
+                annot.setBorderWidth(0);
+              } catch {}
+              annot.update();
+            }
+          }
+          if (byPage.has(pageIndex)) {
+            // black_boxes=true, images=PIXELS(2), line_art=REMOVE_IF_TOUCHED(2), text=REMOVE(0)
+            page.applyRedactions(true, 2, 2, 0);
+          }
+          page.destroy?.();
+          setProgress(18 + Math.round(((pageIndex + 1) / pageCount) * 68));
+          if (pageIndex % 5 === 4) await new Promise(requestAnimationFrame);
+        }
+
+        sanitizeMetadata(doc);
+        setProgress(90);
+        const output = doc.saveToBuffer("garbage=4,compress").asUint8Array();
+        const baseName = state.file.name.replace(/\.pdf$/i, "") || "document";
+        const outputName = `${baseName}.redacted.pdf`;
+        const pdfBlob = new Blob([output], { type: "application/pdf" });
+        const report = buildReport(selectedHits, outputName);
+        const reportBlob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+
+        revokeOutputUrls();
+        state.outputUrl = URL.createObjectURL(pdfBlob);
+        state.reportUrl = URL.createObjectURL(reportBlob);
+        state.report = report;
+
+        els.downloadPdf.href = state.outputUrl;
+        els.downloadPdf.download = outputName;
+        els.downloadReport.href = state.reportUrl;
+        els.downloadReport.download = `${baseName}.redaction-report.json`;
+        els.reportPreview.textContent = JSON.stringify(report, null, 2);
+        els.resultText.textContent = selectedHits.length
+          ? `已处理 ${selectedHits.length} 个选中命中。请打开导出的 PDF，尝试复制、搜索原敏感内容并检查图像区域。`
+          : "已完成常见元数据清理并重新保存 PDF。若需要删除正文，请返回选择命中项。";
+        els.result.classList.add("show");
+        els.result.scrollIntoView({ behavior: "smooth", block: "start" });
+        setStatus("处理完成。", "success");
+        setProgress(100);
+        setTimeout(() => setProgress(null), 600);
+      } catch (error) {
+        console.error(error);
+        setStatus(error.message || "导出失败，请重试或改用 CLI 版本。", "error");
+        setProgress(null);
+      } finally {
+        if (doc) {
+          try { doc.destroy?.(); } catch {}
+        }
+        els.redactBtn.disabled = false;
+      }
+    }
+
+    function resetFile() {
+      revokeOutputUrls();
+      state.file = null;
+      state.buffer = null;
+      state.hits = [];
+      state.warnings = [];
+      state.pageCount = 0;
+      els.fileInput.value = "";
+      els.fileMeta.classList.remove("show");
+      els.analyzeBtn.disabled = true;
+      els.review.classList.remove("show");
+      els.result.classList.remove("show");
+      setStatus("");
+      setProgress(null);
+    }
+
+    function setFile(file, buffer) {
+      resetFile();
+      state.file = file;
+      state.buffer = buffer;
+      els.fileName.textContent = file.name;
+      els.fileSize.textContent = formatBytes(file.size);
+      els.fileMeta.classList.add("show");
+      els.analyzeBtn.disabled = false;
+      setStatus("文件已在本地就绪，点击“开始识别”。");
+    }
+
+    els.fileInput.addEventListener("change", async () => {
+      const file = els.fileInput.files?.[0];
+      if (!file) return;
+      if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
+        setStatus("请选择 PDF 文件。", "error");
+        return;
+      }
+      const buffer = await file.arrayBuffer();
+      setFile(file, buffer);
+    });
+
+    ["dragenter", "dragover"].forEach((eventName) => {
+      els.dropzone.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        els.dropzone.classList.add("drag");
+      });
+    });
+    ["dragleave", "drop"].forEach((eventName) => {
+      els.dropzone.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        els.dropzone.classList.remove("drag");
+      });
+    });
+    els.dropzone.addEventListener("drop", async (event) => {
+      const file = event.dataTransfer?.files?.[0];
+      if (!file) return;
+      const buffer = await file.arrayBuffer();
+      setFile(file, buffer);
+    });
+
+    els.removeFile.addEventListener("click", resetFile);
+    els.analyzeBtn.addEventListener("click", analyzePdf);
+    els.redactBtn.addEventListener("click", applyRedactions);
+    els.restartBtn.addEventListener("click", () => {
+      resetFile();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    els.selectAllBtn.addEventListener("click", () => {
+      const allSelected = state.hits.length > 0 && state.hits.every((h) => h.selected);
+      for (const hit of state.hits) hit.selected = !allSelected;
+      els.hitGroups.querySelectorAll('input[type="checkbox"]').forEach((input) => {
+        const hit = state.hits.find((h) => h.id === input.dataset.id);
+        if (hit) input.checked = hit.selected;
+      });
+      updateSelectedCount();
+    });
+
+    updateSelectedCount();
+  </script>
+</body>
+</html>

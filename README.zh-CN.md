@@ -6,14 +6,24 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![本地处理](https://img.shields.io/badge/data-local--first-purple)]()
 [![官方网站](https://img.shields.io/badge/官方网站-GitHub%20Pages-2ea44f)](https://ai-zh.github.io/local-pdf-redaction/)
+[![网页 Beta](https://img.shields.io/badge/网页-本地%20PDF%20脱敏-10b981)](https://ai-zh.github.io/local-pdf-redaction/studio.html)
 
 **从 PDF 底层永久删除敏感文字，而不是只在文字上画一个黑框。**
 
-🌐 官方网站：<https://ai-zh.github.io/local-pdf-redaction/>
+🌐 官方网站：<https://ai-zh.github.io/local-pdf-redaction/>  
+🧪 浏览器 Beta：<https://ai-zh.github.io/local-pdf-redaction/studio.html>
 
 很多“PDF 脱敏”只是添加黑色矩形覆盖视觉内容，但原始文字仍保留在 PDF 文本层中，可以被复制、搜索、索引或重新提取。Local PDF Redaction 基于 PyMuPDF 的 redaction 能力，真正删除底层文本、处理受影响的页面像素、清理文档元数据，并生成 JSON 处理报告。
 
 > ⚠️ 当前版本仍处于早期阶段。工具可以提高处理效率，但不保证满足所有法律或合规要求；正式对外提供文件前，请务必人工复核。
+
+## 浏览器 Beta
+
+GitHub Pages 官网已提供浏览器工作台：[`/studio.html`](https://ai-zh.github.io/local-pdf-redaction/studio.html)。它使用自托管 MuPDF.js/WebAssembly 在本机完成识别、逐项确认、PDF Redaction 注解应用、常见元数据清理和结果下载，文件不会上传到服务器。
+
+当前网页版优先支持可复制文本型 PDF；扫描件 OCR、批量处理、附件和表单深度清理仍以 CLI 能力或后续迭代为主。
+
+> **许可提示：**项目原创源码按 [LICENSE](./LICENSE) 提供，但 PyMuPDF、MuPDF 和 MuPDF.js 采用 AGPL-3.0/商业双授权。若要重新分发二进制、提供托管服务或用于专有软件，请先核对依赖许可，或向 Artifex 获取商业授权。
 
 ## 终端演示
 
