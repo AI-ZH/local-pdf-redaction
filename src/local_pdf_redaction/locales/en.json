@@ -44,5 +44,6 @@
   "rule_url_credentials": "URLs containing embedded usernames or passwords.",
   "rule_keyword": "User-supplied literal keywords.",
   "arg_keep_attachments": "Keep embedded file attachments. By default they are removed, because an attachment can carry the original sensitive file.",
-  "msg_residual_cleanup": "Also cleaned outside the page text: {attachments} attachment(s), {outline} bookmark(s), {annotations} annotation(s), {links} link(s), {forms} form field(s)."
+  "msg_residual_cleanup": "Also cleaned outside the page text: {attachments} attachment(s), {outline} bookmark(s), {annotations} annotation(s), {links} link(s), {forms} form field(s).",
+  "msg_attachments_kept": "{count} embedded attachment(s) kept as requested; review them manually before sharing."
 }

@@ -64,10 +64,11 @@ def test_redaction_strips_extras_by_default(sample, tmp_path) -> None:
 
 def test_keep_attachments_flag(sample, tmp_path) -> None:
     output = tmp_path / "out.pdf"
-    code, _, _ = run_cli(
+    code, text, _ = run_cli(
         [str(sample), "-o", str(output), "--lang", "en", "--keep-attachments"]
     )
     assert code == 0
+    assert "kept as requested" in text
     with pymupdf.open(output) as doc:
         assert doc.embfile_names() == ["secret.txt"]
 

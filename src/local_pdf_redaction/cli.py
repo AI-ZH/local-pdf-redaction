@@ -128,7 +128,9 @@ def _build_parser(translator: Translator) -> argparse.ArgumentParser:
     return parser
 
 
-def _print_warnings(warnings: Sequence[str], translator: Translator) -> None:
+def _print_warnings(
+    warnings: Sequence[str], translator: Translator, keep_attachments: bool = False
+) -> None:
     for warning in warnings:
         if warning.startswith("ocr_used:"):
             page = warning.split(":", 1)[1]
@@ -138,7 +140,10 @@ def _print_warnings(warnings: Sequence[str], translator: Translator) -> None:
             print(f"[!] {translator.get('warn_scanned_page', page=page)}")
         elif warning.startswith("embedded_attachments:"):
             count = warning.split(":", 1)[1]
-            print(f"[!] {translator.get('warn_attachments', count=count)}")
+            if keep_attachments:
+                print(f"[i] {translator.get('msg_attachments_kept', count=count)}")
+            else:
+                print(f"[!] {translator.get('warn_attachments', count=count)}")
         else:
             print(f"[!] {warning}")
 
@@ -267,7 +272,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if report["total_hits"] == 0:
         print(translator.get("msg_no_hits"))
 
-    _print_warnings(report.get("warnings", []), translator)
+    _print_warnings(
+        report.get("warnings", []), translator, keep_attachments=args.keep_attachments
+    )
 
     residual = report.get("residual") or {}
     if residual.get("total"):

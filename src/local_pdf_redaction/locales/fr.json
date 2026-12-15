@@ -44,5 +44,6 @@
   "rule_url_credentials": "URL contenant un nom d'utilisateur ou un mot de passe intégré.",
   "rule_keyword": "Mots-clés littéraux fournis par l'utilisateur.",
   "arg_keep_attachments": "Conserver les pièces jointes intégrées. Elles sont supprimées par défaut, car une pièce jointe peut contenir le fichier sensible d'origine.",
-  "msg_residual_cleanup": "Nettoyage hors du texte des pages : {attachments} pièce(s) jointe(s), {outline} signet(s), {annotations} annotation(s), {links} lien(s), {forms} champ(s) de formulaire."
+  "msg_residual_cleanup": "Nettoyage hors du texte des pages : {attachments} pièce(s) jointe(s), {outline} signet(s), {annotations} annotation(s), {links} lien(s), {forms} champ(s) de formulaire.",
+  "msg_attachments_kept": "{count} pièce(s) jointe(s) intégrée(s) conservée(s) comme demandé ; vérifiez-les avant de partager."
 }

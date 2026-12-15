@@ -44,5 +44,6 @@
   "rule_url_credentials": "URL 中内嵌的用户名或密码。",
   "rule_keyword": "用户自定义精确关键词。",
   "arg_keep_attachments": "保留 PDF 内的嵌入附件。默认会删除，因为附件可能包含原始敏感文件。",
-  "msg_residual_cleanup": "已在页面文本之外额外清理：附件 {attachments} 个、书签 {outline} 条、批注 {annotations} 条、链接 {links} 条、表单字段 {forms} 个。"
+  "msg_residual_cleanup": "已在页面文本之外额外清理：附件 {attachments} 个、书签 {outline} 条、批注 {annotations} 条、链接 {links} 条、表单字段 {forms} 个。",
+  "msg_attachments_kept": "按 --keep-attachments 保留了 {count} 个嵌入附件，请自行确认这些附件不含敏感信息。"
 }

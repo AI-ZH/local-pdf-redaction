@@ -44,5 +44,6 @@
   "rule_url_credentials": "URL con usuario o contraseña incrustados.",
   "rule_keyword": "Palabras literales proporcionadas por el usuario.",
   "arg_keep_attachments": "Conservar los archivos adjuntos incrustados. Por defecto se eliminan, porque un adjunto puede contener el archivo confidencial original.",
-  "msg_residual_cleanup": "También se limpiaron fuera del texto de la página: {attachments} adjunto(s), {outline} marcador(es), {annotations} anotación(es), {links} enlace(s), {forms} campo(s) de formulario."
+  "msg_residual_cleanup": "También se limpiaron fuera del texto de la página: {attachments} adjunto(s), {outline} marcador(es), {annotations} anotación(es), {links} enlace(s), {forms} campo(s) de formulario.",
+  "msg_attachments_kept": "Se conservaron {count} archivo(s) adjunto(s) incrustado(s) según lo solicitado; revíselos antes de compartir."
 }

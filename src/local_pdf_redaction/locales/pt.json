@@ -44,5 +44,6 @@
   "rule_url_credentials": "URLs com nome de usuário ou senha incorporados.",
   "rule_keyword": "Palavras-chave literais fornecidas pelo usuário.",
   "arg_keep_attachments": "Manter os anexos incorporados. Por padrão eles são removidos, pois um anexo pode conter o arquivo sensível original.",
-  "msg_residual_cleanup": "Também limpo fora do texto da página: {attachments} anexo(s), {outline} marcador(es), {annotations} anotação(ões), {links} link(s), {forms} campo(s) de formulário."
+  "msg_residual_cleanup": "Também limpo fora do texto da página: {attachments} anexo(s), {outline} marcador(es), {annotations} anotação(ões), {links} link(s), {forms} campo(s) de formulário.",
+  "msg_attachments_kept": "{count} anexo(s) embutido(s) mantido(s) conforme solicitado; revise antes de compartilhar."
 }

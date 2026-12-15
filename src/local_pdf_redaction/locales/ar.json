@@ -44,5 +44,6 @@
   "rule_url_credentials": "روابط URL تحتوي على اسم مستخدم أو كلمة مرور مدمجة.",
   "rule_keyword": "كلمات حرفية يحددها المستخدم.",
   "arg_keep_attachments": "الاحتفاظ بالمرفقات المضمنة. تُحذف افتراضيًا لأن المرفق قد يحتوي على الملف الحساس الأصلي.",
-  "msg_residual_cleanup": "تم التنظيف خارج نص الصفحة أيضًا: {attachments} مرفق، {outline} إشارة مرجعية، {annotations} تعليق، {links} رابط، {forms} حقل نموذج."
+  "msg_residual_cleanup": "تم التنظيف خارج نص الصفحة أيضًا: {attachments} مرفق، {outline} إشارة مرجعية، {annotations} تعليق، {links} رابط، {forms} حقل نموذج.",
+  "msg_attachments_kept": "تم الاحتفاظ بـ {count} مرفق مضمّن حسب الطلب؛ راجعها قبل المشاركة."
 }
