@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- Added token-protected local Sidecar workbench via `pdf-redact-web`.
+- Added hit review, selection, redacted PDF download, and JSON report download in the local web UI.
+- Added Windows portable desktop application packaging and build script.
+- Improved browser studio progress messages for slow WASM loads and long PDF parsing.
+- Added desktop download entry points to the website and README.
+
 ## 0.1.0
 
 - Initial local-first PDF true redaction CLI.
