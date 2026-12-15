@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Local PDF Redaction — 本地 PDF 真脱敏工具</title>
-  <meta name="description" content="Local-first PDF true redaction CLI with OCR, metadata cleanup, masked reports, and seven interface languages.">
+  <meta name="description" content="PDF true redaction CLI that runs entirely on your machine, with OCR, metadata cleanup, masked reports, and seven interface languages.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2316a34a'/%3E%3Cpath d='M28 51l14 14 30-32' fill='none' stroke='white' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <style>
     :root {
@@ -367,13 +367,13 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <div class="pill"><span class="pill-dot"></span><span data-i18n="hero_pill">开源 · 本地优先 · 真脱敏</span></div>
+          <div class="pill"><span class="pill-dot"></span><span data-i18n="hero_pill">开源 · 全本机处理 · 真脱敏</span></div>
           <h1>
             <span data-i18n="hero_title_1">删掉 PDF 底层文字，</span><br>
             <span class="gradient-text" data-i18n="hero_title_2">而不只是画黑框。</span>
           </h1>
           <p class="lead" data-i18n="hero_lead">
-            Local PDF Redaction 是本地优先的 PDF 脱敏工具：删除文本层、处理相交图片像素、清理元数据，并生成不含原始敏感值的掩码报告。适合处理含个人信息、客户资料、证件扫描件或内部编号的 PDF。
+            Local PDF Redaction 是完全在本机运行的 PDF 脱敏工具：删除文本层、处理相交图片像素、清理元数据，并生成不含原始敏感值的掩码报告。文件不上传、不联网，适合处理含个人信息、客户资料、证件扫描件或内部编号的 PDF。
           </p>
           <div class="hero-cta">
             <a class="btn btn-primary" href="studio.html">
@@ -582,11 +582,11 @@ pdf-redact examples/sample-sensitive.pdf \
   <script>
     const dictionaries = {
       zh: {
-        meta_description: "本地优先的 PDF 真脱敏 CLI：删除文本层、OCR 扫描件、清理元数据并生成掩码报告。",
+        meta_description: "完全在本机运行的 PDF 真脱敏 CLI：删除文本层、OCR 扫描件、清理元数据并生成掩码报告。",
         nav_demo: "演示", nav_features: "功能", nav_quickstart: "快速开始", nav_web: "网页版", nav_ocr: "OCR", nav_github: "GitHub",
-        hero_pill: "开源 · 本地优先 · 真脱敏",
+        hero_pill: "开源 · 全本机处理 · 真脱敏",
         hero_title_1: "删掉 PDF 底层文字，", hero_title_2: "而不只是画黑框。",
-        hero_lead: "Local PDF Redaction 是本地优先的 PDF 脱敏工具：删除文本层、处理相交图片像素、清理元数据，并生成不含原始敏感值的掩码报告。适合处理含个人信息、客户资料、证件扫描件或内部编号的 PDF。",
+        hero_lead: "Local PDF Redaction 是完全在本机运行的 PDF 脱敏工具：删除文本层、处理相交图片像素、清理元数据，并生成不含原始敏感值的掩码报告。文件不上传、不联网，适合处理含个人信息、客户资料、证件扫描件或内部编号的 PDF。",
         cta_web: "在浏览器中脱敏", cta_github: "查看 GitHub 仓库", cta_desktop: "下载 Windows 桌面版", cta_start: "快速开始",
         hero_note: "AGPL-3.0-or-later · Python 3.10+ · 支持中文、英语、西班牙语、法语、阿拉伯语、俄语、葡萄牙语 CLI",
         stat_local: "本地处理，不上传文件", stat_langs: "种界面语言", stat_ocr: "扫描件可选识别",
@@ -610,11 +610,11 @@ pdf-redact examples/sample-sensitive.pdf \
         cta_star: "在 GitHub Star / Fork", cta_releases: "查看 Releases"
       },
       en: {
-        meta_description: "Local-first PDF true redaction CLI with OCR, metadata cleanup, and masked reports.",
+        meta_description: "PDF true redaction CLI that runs entirely on your machine, with OCR, metadata cleanup, and masked reports.",
         nav_demo: "Demo", nav_features: "Features", nav_quickstart: "Quick start", nav_web: "Web Beta", nav_ocr: "OCR", nav_github: "GitHub",
-        hero_pill: "Open source · Local-first · True redaction",
+        hero_pill: "Open source · Runs locally · True redaction",
         hero_title_1: "Remove the underlying PDF text,", hero_title_2: "not just paint over it.",
-        hero_lead: "Local PDF Redaction is a local-first redaction tool. It removes text-layer matches, processes touched image pixels, cleans metadata, and writes masked reports without raw secrets — built for PDFs with personal data, customer records, ID scans, or internal code names.",
+        hero_lead: "Local PDF Redaction runs entirely on your own machine. It removes text-layer matches, processes touched image pixels, cleans metadata, and writes masked reports without raw secrets. Nothing is uploaded, and it works offline — for PDFs with personal data, customer records, ID scans, or internal code names.",
         cta_web: "Redact in your browser", cta_github: "Open GitHub repository", cta_desktop: "Download Windows app", cta_start: "Quick start",
         hero_note: "AGPL-3.0-or-later · Python 3.10+ · CLI in English, Simplified Chinese, Spanish, French, Arabic, Russian, and Portuguese",
         stat_local: "Files stay on your machine", stat_langs: "CLI languages", stat_ocr: "Optional scan OCR",

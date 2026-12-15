@@ -4,7 +4,7 @@
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](./LICENSE)
-[![本地处理](https://img.shields.io/badge/data-local--first-purple)]()
+[![不上传](https://img.shields.io/badge/data-never--uploaded-purple)]()
 [![官方网站](https://img.shields.io/badge/官方网站-GitHub%20Pages-2ea44f)](https://ai-zh.github.io/local-pdf-redaction/)
 [![网页 Beta](https://img.shields.io/badge/网页-本地%20PDF%20脱敏-10b981)](https://ai-zh.github.io/local-pdf-redaction/studio.html)
 
@@ -52,7 +52,7 @@ pdf-redact-web
 
 - **真正删除文本层**：不是简单添加黑色遮盖框。
 - **扫描件 OCR**：可选接入 Tesseract，对纯图片/扫描页面进行识别并处理对应图像像素。
-- **本地优先**：文件无需上传到第三方服务。
+- **全本机处理**：文件无需上传到任何第三方服务，断网也能用。
 - **内置检测规则**：
   - 电子邮箱；
   - 中国大陆手机号，支持可选 `+86` 前缀；

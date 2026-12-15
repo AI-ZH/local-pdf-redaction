@@ -4,7 +4,7 @@
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](./LICENSE)
-[![Local-first](https://img.shields.io/badge/data-local--first-purple)]()
+[![Never uploaded](https://img.shields.io/badge/data-never--uploaded-purple)]()
 [![Official website](https://img.shields.io/badge/official-website-GitHub%20Pages-2ea44f)](https://ai-zh.github.io/local-pdf-redaction/)
 [![Browser beta](https://img.shields.io/badge/web-local%20PDF%20redaction-10b981)](https://ai-zh.github.io/local-pdf-redaction/studio.html)
 
@@ -52,7 +52,7 @@ The sample below is generated from entirely synthetic data.
 
 - **True text-layer redaction**: removes matched text instead of merely covering it.
 - **Optional scanned-PDF OCR**: use Tesseract to detect and redact text in image-only pages.
-- **Local-first processing**: files do not need to be uploaded to a third-party API.
+- **Runs entirely on your machine**: files never leave your device and it works offline.
 - **Built-in detectors**:
   - Email addresses
   - Chinese mainland mobile numbers, including optional `+86`

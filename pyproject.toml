@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "local-pdf-redaction"
 version = "0.3.3"
-description = "Local-first PDF redaction that removes the underlying text layer, not just black boxes."
+description = "PDF redaction that runs entirely on your machine: removes the underlying text layer, not just black boxes."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "AGPL-3.0-or-later"
