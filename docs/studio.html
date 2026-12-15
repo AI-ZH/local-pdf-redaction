@@ -744,6 +744,12 @@
       }
 
       updateSelectedCount();
+      setStatus(
+        total
+          ? `识别完成：发现 ${total} 个候选命中，请确认后生成脱敏 PDF。`
+          : "未发现符合当前规则的内容；仍可清理元数据并导出。",
+        total ? "success" : ""
+      );
       els.review.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
