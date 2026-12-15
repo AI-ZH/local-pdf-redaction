@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "local-pdf-redaction"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local-first PDF redaction that removes the underlying text layer, not just black boxes."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -30,15 +30,17 @@ dependencies = [
 
 [project.scripts]
 pdf-redact = "local_pdf_redaction.cli:main"
+pdf-redact-web = "local_pdf_redaction.web:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "pillow>=10.0"]
+dev = ["pytest>=8.0", "pillow>=10.0", "pyinstaller>=6.0"]
+desktop = ["pywebview>=5.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-local_pdf_redaction = ["locales/*.json"]
+local_pdf_redaction = ["locales/*.json", "webapp/*.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

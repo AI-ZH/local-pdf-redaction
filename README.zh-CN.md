@@ -25,6 +25,17 @@ GitHub Pages 官网已提供浏览器工作台：[`/studio.html`](https://ai-zh.
 
 > **许可提示：**项目原创源码按 [LICENSE](./LICENSE) 提供，但 PyMuPDF、MuPDF 和 MuPDF.js 采用 AGPL-3.0/商业双授权。若要重新分发二进制、提供托管服务或用于专有软件，请先核对依赖许可，或向 Artifex 获取商业授权。
 
+## 本地网页 / 桌面 Sidecar
+
+处理大文件、扫描件 OCR 或浏览器 WASM 能力不足时，可运行 Python Sidecar：
+
+```bash
+pip install -e .
+pdf-redact-web
+```
+
+服务只监听带随机令牌的 `127.0.0.1` 地址，并自动打开本机工作台；识别、OCR、Redaction 和报告均复用 Python 核心，不经过外部服务器。Windows 桌面版可从 [GitHub Releases](https://github.com/AI-ZH/local-pdf-redaction/releases/latest) 下载，也可在 Windows 上运行 `scripts/build_windows.ps1` 自行打包。
+
 ## 终端演示
 
 ![终端演示：扫描并脱敏合成 PDF](./docs/demo-terminal.gif)

@@ -25,6 +25,17 @@ The browser beta currently targets selectable-text PDFs. Scanned-PDF OCR, batch 
 
 > **License note:** the original project source is provided under the terms in [LICENSE](./LICENSE), but PyMuPDF, MuPDF, and MuPDF.js are distributed under AGPL-3.0/commercial dual licensing. Review those terms—or obtain an Artifex commercial license—before redistributing binaries, offering a hosted service, or using this project in proprietary software.
 
+## Local web app / desktop Sidecar
+
+For large files, OCR, and workflows where the browser WASM build is too limited, run the Python Sidecar:
+
+```bash
+pip install -e .
+pdf-redact-web
+```
+
+It opens a token-protected `http://127.0.0.1` workbench in your browser. Files are processed by the same Python redaction core and are not sent to an external server. The Windows desktop package is attached to [GitHub Releases](https://github.com/AI-ZH/local-pdf-redaction/releases/latest); build it locally with `scripts/build_windows.ps1`.
+
 ## Terminal demo
 
 ![Terminal demo: scan and redact a synthetic PDF](./docs/demo-terminal.gif)

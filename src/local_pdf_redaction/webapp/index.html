@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local PDF Redaction · 本地工作台</title>
+  <style>
+    :root {
+      --bg:#070d18; --panel:rgba(15,23,42,.86); --line:rgba(148,163,184,.18);
+      --text:#e5edf8; --muted:#9aa8bd; --green:#34d399; --blue:#60a5fa;
+      --amber:#fbbf24; --red:#fb7185; --violet:#a78bfa; --shadow:0 24px 80px rgba(0,0,0,.36);
+    }
+    *{box-sizing:border-box}
+    body{margin:0;color:var(--text);background:
+      radial-gradient(circle at 10% -10%,rgba(52,211,153,.16),transparent 32rem),
+      radial-gradient(circle at 92% 0,rgba(96,165,250,.16),transparent 34rem),var(--bg);
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.65}
+    a{color:inherit}
+    code{font-family:"SFMono-Regular",Consolas,Menlo,monospace}
+    .wrap{width:min(1120px,calc(100% - 40px));margin:0 auto}
+    header{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--line);background:rgba(7,13,24,.82);backdrop-filter:blur(18px)}
+    .bar{min-height:66px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+    .brand{display:flex;align-items:center;gap:11px;font-weight:850}
+    .mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,var(--green),var(--blue));color:#052e22;font-weight:950}
+    .local-pill{font-size:12px;font-weight:800;color:#a7f3d0;border:1px solid rgba(52,211,153,.28);background:rgba(16,185,129,.09);padding:6px 11px;border-radius:999px}
+    main{padding:46px 0 70px}
+    h1{margin:0 0 12px;font-size:clamp(32px,4.6vw,52px);line-height:1.08;letter-spacing:-.05em}
+    .grad{background:linear-gradient(92deg,#6ee7b7,#60a5fa 55%,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent}
+    .lead{color:var(--muted);max-width:800px;margin:0 0 26px;font-size:17px}
+    .grid{display:grid;grid-template-columns:1.12fr .88fr;gap:18px;align-items:start}
+    .panel{border:1px solid var(--line);border-radius:22px;background:var(--panel);box-shadow:var(--shadow);padding:24px}
+    h2{margin:0 0 7px;font-size:22px}
+    .sub{margin:0 0 19px;color:var(--muted);font-size:14px}
+    .drop{border:1.5px dashed rgba(148,163,184,.38);border-radius:18px;padding:28px 18px;text-align:center;background:rgba(255,255,255,.025);cursor:pointer;transition:.18s}
+    .drop:hover,.drop.drag{border-color:var(--green);background:rgba(16,185,129,.08)}
+    .icon{font-size:32px;margin-bottom:9px}
+    .drop strong{display:block}.drop span{display:block;color:var(--muted);font-size:13px;margin-top:5px}
+    input[type=file]{display:none}
+    .file{display:none;margin-top:13px;padding:13px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.035);justify-content:space-between;gap:12px;align-items:center}
+    .file.show{display:flex}.fname{font-weight:750;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fsize{color:var(--muted);font-size:12px}
+    .rules{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:18px}
+    .check{display:flex;gap:9px;align-items:flex-start;padding:11px 12px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.025);font-size:14px;cursor:pointer}
+    .check input{accent-color:var(--green);margin-top:4px}.check small{display:block;color:var(--muted);font-size:12px}
+    .field{display:grid;gap:7px;margin-top:14px;font-weight:750;font-size:14px}
+    input[type=text],select{width:100%;min-height:42px;border:1px solid var(--line);border-radius:12px;background:rgba(2,6,23,.55);color:var(--text);padding:0 12px;font-size:14px;outline:none}
+    input[type=text]:focus,select:focus{border-color:rgba(52,211,153,.65);box-shadow:0 0 0 3px rgba(52,211,153,.12)}
+    .ocr{margin-top:16px;padding:14px;border:1px solid rgba(96,165,250,.24);background:rgba(96,165,250,.07);border-radius:14px;display:grid;gap:11px}
+    .ocr .check{border:0;background:transparent;padding:0}
+    .ocr-row{display:grid;grid-template-columns:1fr 120px;gap:10px}
+    .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:19px}
+    button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 17px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);font-weight:750;font-size:14px;cursor:pointer;text-decoration:none}
+    button:hover:not(:disabled),.btn:hover{transform:translateY(-1px);background:rgba(255,255,255,.08)}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    .primary{color:#04140f;border-color:transparent;background:linear-gradient(135deg,var(--green),#6ee7b7);box-shadow:0 12px 34px rgba(16,185,129,.24)}
+    .danger{color:#2a0710;border-color:transparent;background:linear-gradient(135deg,#fb7185,#fda4af)}
+    .status{margin-top:13px;min-height:22px;font-size:13px;color:var(--muted)}
+    .status.err{color:#fda4af}.status.ok{color:#6ee7b7}
+    .progress{height:7px;border-radius:99px;background:rgba(148,163,184,.16);overflow:hidden;margin-top:11px;display:none}.progress.show{display:block}.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--blue));transition:.25s}
+    ul.notes{list-style:none;padding:0;margin:0;display:grid;gap:13px;color:var(--muted);font-size:14px}
+    ul.notes b{color:var(--text)}.tick{color:var(--green);font-weight:950;margin-right:8px}
+    .warn{margin-top:15px;padding:13px 14px;border-radius:14px;border:1px solid rgba(251,191,36,.28);background:rgba(251,191,36,.08);color:#fde68a;font-size:13px}
+    .review,.result{display:none;margin-top:20px}.show{display:block}
+    .head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:15px}
+    .chips{display:flex;flex-wrap:wrap;gap:8px}.chip{padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.04);color:var(--muted);font-size:12px;font-weight:750}.chip strong{color:var(--text)}
+    .groups{display:grid;gap:14px;max-height:430px;overflow:auto;padding-right:4px}
+    .group h3{margin:0 0 8px;color:var(--muted);font-size:13px}
+    .hit{display:grid;grid-template-columns:auto auto auto 1fr;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.028);font-size:13px;margin-bottom:8px;cursor:pointer}
+    .page{color:var(--muted);font-size:12px;min-width:32px}
+    .badge{padding:3px 8px;border-radius:999px;font-size:11px;font-weight:850;background:rgba(56,189,248,.13);border:1px solid rgba(56,189,248,.25);color:#bae6fd}
+    .badge.phone_cn{background:rgba(34,197,94,.13);border-color:rgba(34,197,94,.25);color:#bbf7d0}
+    .badge.id_card_cn{background:rgba(244,63,94,.13);border-color:rgba(244,63,94,.25);color:#fecaca}
+    .badge.bank_card{background:rgba(249,115,22,.13);border-color:rgba(249,115,22,.25);color:#fed7aa}
+    .badge.keyword{background:rgba(251,191,36,.13);border-color:rgba(251,191,36,.25);color:#fde68a}
+    .masked{color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .footer-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:17px}
+    .count{color:var(--muted);font-size:13px}.count strong{color:var(--green)}
+    .center{text-align:center;padding:28px 18px}.okicon{width:58px;height:58px;margin:0 auto 14px;border-radius:18px;display:grid;place-items:center;background:rgba(52,211,153,.13);color:var(--green);font-size:28px}
+    pre{max-height:260px;overflow:auto;padding:14px;border-radius:14px;background:rgba(2,6,23,.62);border:1px solid var(--line);color:#cbd5e1;font-size:12px;text-align:left}
+    details{margin-top:16px}summary{cursor:pointer;color:var(--muted);font-size:13px}
+    @media(max-width:900px){.grid{grid-template-columns:1fr}.rules{grid-template-columns:1fr}}
+    @media(max-width:600px){.wrap{width:min(100% - 28px,1120px)}.panel{padding:19px}.actions .btn,.actions button,.footer-actions button{width:100%}.ocr-row{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><span class="mark">R</span><span>Local PDF Redaction</span></div>
+  <span class="local-pill">● 本机 Sidecar · 127.0.0.1</span>
+</div></header>
+
+<main class="wrap">
+  <h1>本地 PDF <span class="grad">真脱敏工作台</span></h1>
+  <p class="lead">识别、逐项确认、删除文本层、处理相交图像像素并清理元数据。后端运行在本机，文件不会发送到外部服务器。</p>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>1. 选择 PDF 与规则</h2>
+      <p class="sub">支持可复制文本型 PDF；启用 OCR 后可处理扫描件（需本机安装 Tesseract）。</p>
+
+      <label class="drop" id="drop">
+        <div class="icon">⇪</div>
+        <strong>点击选择或拖入 PDF</strong>
+        <span>单文件最大 300 MB，仅在本机临时目录处理</span>
+        <input id="file" type="file" accept=".pdf,application/pdf">
+      </label>
+      <div class="file" id="fileMeta">
+        <div style="min-width:0"><div class="fname" id="fname"></div><div class="fsize" id="fsize"></div></div>
+        <button class="btn" id="remove" type="button">移除</button>
+      </div>
+
+      <div class="rules">
+        <label class="check"><input type="checkbox" value="email" checked><span>邮箱<small>邮箱地址与域名</small></span></label>
+        <label class="check"><input type="checkbox" value="phone_cn" checked><span>手机号<small>兼容空格、连字符和 +86</small></span></label>
+        <label class="check"><input type="checkbox" value="id_card_cn" checked><span>身份证<small>校验位验证</small></span></label>
+        <label class="check"><input type="checkbox" value="bank_card" checked><span>银行卡<small>Luhn 校验</small></span></label>
+        <label class="check"><input type="checkbox" value="ipv4"><span>IPv4<small>可选规则</small></span></label>
+        <label class="check"><input type="checkbox" value="url_credentials"><span>URL 凭据<small>网址内嵌账号密码</small></span></label>
+      </div>
+
+      <label class="field">额外关键词
+        <input id="keywords" type="text" placeholder="多个词用逗号分隔，例如 PROJECT-ALPHA, 内部代号">
+      </label>
+
+      <div class="ocr">
+        <label class="check"><input id="ocr" type="checkbox"><span>启用扫描件 OCR<small>图片型/扫描 PDF 可识别；需要 Tesseract 和对应语言包</small></span></label>
+        <div class="ocr-row">
+          <select id="ocrLang">
+            <option value="eng">English (eng)</option>
+            <option value="eng+chi_sim" selected>English + 简体中文</option>
+            <option value="chi_sim">简体中文</option>
+            <option value="chi_tra">繁體中文</option>
+          </select>
+          <select id="ocrDpi">
+            <option value="200">200 DPI</option>
+            <option value="300" selected>300 DPI</option>
+            <option value="400">400 DPI</option>
+          </select>
+        </div>
+        <label class="check"><input id="ocrAll" type="checkbox"><span>对所有页面执行 OCR<small>默认只处理低文本且含图片的页面</small></span></label>
+      </div>
+
+      <div class="actions">
+        <button class="primary" id="analyze" disabled>开始识别</button>
+      </div>
+      <div class="progress" id="progress"><i id="bar"></i></div>
+      <div class="status" id="status"></div>
+    </section>
+
+    <aside class="panel">
+      <h2>本地处理边界</h2>
+      <p class="sub">Sidecar 只监听本机回环地址，并使用随机访问令牌。</p>
+      <ul class="notes">
+        <li><span class="tick">✓</span><b>不上传外部服务：</b>解析、OCR、Redaction 和报告均由本机 Python 核心完成。</li>
+        <li><span class="tick">✓</span><b>真删除文本层：</b>使用 PDF Redaction 注解，而非只画黑框。</li>
+        <li><span class="tick">✓</span><b>元数据清理：</b>清空文档信息并删除 XMP。</li>
+        <li><span class="tick">✓</span><b>掩码报告：</b>JSON 不保存完整敏感值。</li>
+      </ul>
+      <div class="warn">加密 PDF、附件、嵌入文件、表单字段和文字转曲文件仍需额外人工检查；OCR 结果请务必复核。</div>
+    </aside>
+  </div>
+
+  <section class="panel review" id="review">
+    <div class="head">
+      <div><h2>2. 确认命中项</h2><p class="sub" style="margin:0">取消误报后执行真脱敏；也可以不选任何内容，仅清理元数据。</p></div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="groups" id="groups"></div>
+    <div class="footer-actions">
+      <div class="count">已选择 <strong id="count">0</strong> 项</div>
+      <div class="actions" style="margin:0">
+        <button id="toggleAll" type="button">全选/全不选</button>
+        <button class="danger" id="apply" type="button">生成脱敏 PDF</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel result" id="result">
+    <div class="center">
+      <div class="okicon">✓</div>
+      <h2>3. 下载并人工复核</h2>
+      <p class="sub" id="resultText">处理完成。请搜索原文、复制文本并检查页面图像后再外发。</p>
+      <div class="actions" style="justify-content:center">
+        <a class="btn primary" id="pdfLink" download>下载脱敏 PDF</a>
+        <a class="btn" id="reportLink" download>下载 JSON 报告</a>
+        <button class="btn" id="restart">处理另一个文件</button>
+      </div>
+      <details><summary>查看报告</summary><pre id="report"></pre></details>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const token = new URLSearchParams(location.search).get('token') || '';
+const state = { file:null, jobId:null, hits:[], warnings:[] };
+const labels = {email:'邮箱',phone_cn:'手机号',id_card_cn:'身份证',bank_card:'银行卡',ipv4:'IPv4',url_credentials:'URL',keyword:'关键词'};
+
+function status(msg, type='') { const el=$('status'); el.textContent=msg; el.className='status '+type; }
+function progress(v) { const p=$('progress'); if(v===null){p.classList.remove('show');$('bar').style.width='0'}else{p.classList.add('show');$('bar').style.width=v+'%'} }
+function fmt(n){ return n>1048576 ? (n/1048576).toFixed(2)+' MB' : (n/1024).toFixed(1)+' KB'; }
+function warnText(w){
+  if(w.startsWith('ocr_used:')) return `第 ${w.split(':')[1]} 页已使用 OCR。`;
+  if(w.startsWith('scanned_or_image_page:')) return `第 ${w.split(':')[1]} 页可能是扫描件，可启用 OCR 后重试。`;
+  if(w.startsWith('embedded_attachments:')) return `检测到 ${w.split(':')[1]} 个嵌入附件，Redaction 不会自动删除附件。`;
+  return w;
+}
+
+async function api(path, options={}) {
+  const res = await fetch(path, { ...options, headers: { 'X-LPR-Token': token, ...(options.headers||{}) } });
+  const data = await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(data.error || `请求失败（${res.status}）`);
+  return data;
+}
+
+function setFile(file){
+  state.file=file; state.jobId=null; state.hits=[];
+  $('fname').textContent=file.name; $('fsize').textContent=fmt(file.size); $('fileMeta').classList.add('show');
+  $('analyze').disabled=false; $('review').classList.remove('show'); $('result').classList.remove('show');
+  status('文件已就绪，点击“开始识别”。');
+}
+
+$('file').addEventListener('change', e => e.target.files[0] && setFile(e.target.files[0]));
+['dragenter','dragover'].forEach(n=>$('drop').addEventListener(n,e=>{e.preventDefault();$('drop').classList.add('drag')}));
+['dragleave','drop'].forEach(n=>$('drop').addEventListener(n,e=>{e.preventDefault();$('drop').classList.remove('drag')}));
+$('drop').addEventListener('drop',e=>{const f=e.dataTransfer.files[0]; if(f) setFile(f)});
+$('remove').addEventListener('click',()=>location.reload());
+
+$('analyze').addEventListener('click', async ()=>{
+  if(!state.file) return;
+  const rules=[...document.querySelectorAll('.rules input:checked')].map(x=>x.value);
+  const keywords=$('keywords').value;
+  if(!rules.length && !keywords.trim()){ status('请至少选择一个规则或填写关键词。','err'); return; }
+  const fd=new FormData();
+  fd.append('file',state.file);
+  rules.forEach(r=>fd.append('rules',r));
+  fd.append('keywords',keywords);
+  fd.append('ocr',$('ocr').checked);
+  fd.append('ocrLang',$('ocrLang').value);
+  fd.append('ocrDpi',$('ocrDpi').value);
+  fd.append('ocrAllPages',$('ocrAll').checked);
+
+  $('analyze').disabled=true; progress(15); status('正在调用本机 Python 核心识别，请稍候…');
+  try{
+    const data=await api('/api/analyze',{method:'POST',body:fd});
+    state.jobId=data.jobId; state.hits=data.hits; state.warnings=data.warnings||[];
+    progress(100); render(data); status(`识别完成：${data.hits.length} 个候选命中。`,'ok');
+  }catch(err){ status(err.message,'err'); progress(null); }
+  finally{ $('analyze').disabled=false; setTimeout(()=>progress(null),500); }
+});
+
+function render(data){
+  $('review').classList.add('show');
+  const pages=new Set(data.hits.map(h=>h.page)).size;
+  $('chips').innerHTML=`<span class="chip"><strong>${data.pageCount}</strong> 页</span><span class="chip"><strong>${data.hits.length}</strong> 命中</span><span class="chip"><strong>${pages}</strong> 页有命中</span>`;
+  const groups=new Map();
+  data.hits.forEach(h=>{if(!groups.has(h.page))groups.set(h.page,[]);groups.get(h.page).push(h)});
+  const root=$('groups'); root.innerHTML='';
+  if(!data.hits.length){
+    root.innerHTML='<div class="warn" style="margin-top:0">未发现当前规则命中。仍可点击下方按钮清理元数据并另存。</div>';
+  }
+  [...groups.entries()].sort((a,b)=>a[0]-b[0]).forEach(([page,hits])=>{
+    const g=document.createElement('div'); g.className='group';
+    g.innerHTML=`<h3>第 ${page} 页 · ${hits.length} 项</h3>`;
+    hits.forEach(h=>{
+      const label=document.createElement('label'); label.className='hit';
+      label.innerHTML=`<input type="checkbox" checked data-id="${h.id}"><span class="page">P${h.page}</span><span class="badge ${h.rule}">${labels[h.rule]||h.rule}</span><code class="masked">${h.masked}</code>`;
+      label.querySelector('input').addEventListener('change',updateCount);
+      g.appendChild(label);
+    });
+    root.appendChild(g);
+  });
+  if(state.warnings.length){
+    const w=document.createElement('div'); w.className='warn';
+    w.innerHTML=state.warnings.map(warnText).join('<br>'); root.appendChild(w);
+  }
+  updateCount();
+  $('review').scrollIntoView({behavior:'smooth'});
+}
+
+function selectedIds(){
+  return [...document.querySelectorAll('.hit input:checked')].map(x=>x.dataset.id);
+}
+function updateCount(){ $('count').textContent=selectedIds().length; }
+$('toggleAll').addEventListener('click',()=>{
+  const boxes=[...document.querySelectorAll('.hit input')]; const next=!boxes.every(b=>b.checked);
+  boxes.forEach(b=>b.checked=next); updateCount();
+});
+
+$('apply').addEventListener('click',async()=>{
+  if(!state.jobId) return;
+  const ids=selectedIds();
+  $('apply').disabled=true; progress(25); status('正在应用 Redaction、清理元数据并保存…');
+  try{
+    const data=await api('/api/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId:state.jobId,selectedIds:ids})});
+    progress(100);
+    $('pdfLink').href=data.downloadUrl; $('reportLink').href=data.reportUrl;
+    $('report').textContent=JSON.stringify(data.report,null,2);
+    $('resultText').textContent=`已处理 ${data.redactedHits} 个选中命中。请打开 PDF 搜索原文、尝试复制文本并检查图像区域。`;
+    $('result').classList.add('show'); $('result').scrollIntoView({behavior:'smooth'});
+    status('处理完成。','ok');
+  }catch(err){ status(err.message,'err'); }
+  finally{ $('apply').disabled=false; setTimeout(()=>progress(null),500); }
+});
+$('restart').addEventListener('click',()=>location.reload());
+</script>
+</body>
+</html>

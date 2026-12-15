@@ -11,6 +11,7 @@ from typing import Any, Iterable
 
 import pymupdf
 
+from . import __version__
 from .patterns import detect_matches, mask_value
 
 
@@ -263,7 +264,7 @@ def build_report(
 ) -> dict[str, Any]:
     return {
         "tool": "local-pdf-redaction",
-        "version": "0.1.0",
+        "version": __version__,
         "language": language,
         "input": str(input_path),
         "output": str(output_path) if output_path else None,
