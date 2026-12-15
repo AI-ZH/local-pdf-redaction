@@ -5,8 +5,11 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![Local-first](https://img.shields.io/badge/data-local--first-purple)]()
+[![Official website](https://img.shields.io/badge/official-website-GitHub%20Pages-2ea44f)](https://ai-zh.github.io/local-pdf-redaction/)
 
 **Permanently remove sensitive text from PDFs — not just draw black boxes over it.**
+
+🌐 Official website: <https://ai-zh.github.io/local-pdf-redaction/>
 
 A black rectangle can hide text visually, but the original characters may still remain in the PDF text layer and can be copied, searched, indexed, or extracted. Local PDF Redaction uses PyMuPDF redaction annotations to remove the underlying text, black out affected page pixels, clean document metadata, and produce a machine-readable report.
 

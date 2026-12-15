@@ -5,8 +5,11 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![本地处理](https://img.shields.io/badge/data-local--first-purple)]()
+[![官方网站](https://img.shields.io/badge/官方网站-GitHub%20Pages-2ea44f)](https://ai-zh.github.io/local-pdf-redaction/)
 
 **从 PDF 底层永久删除敏感文字，而不是只在文字上画一个黑框。**
+
+🌐 官方网站：<https://ai-zh.github.io/local-pdf-redaction/>
 
 很多“PDF 脱敏”只是添加黑色矩形覆盖视觉内容，但原始文字仍保留在 PDF 文本层中，可以被复制、搜索、索引或重新提取。Local PDF Redaction 基于 PyMuPDF 的 redaction 能力，真正删除底层文本、处理受影响的页面像素、清理文档元数据，并生成 JSON 处理报告。
 
