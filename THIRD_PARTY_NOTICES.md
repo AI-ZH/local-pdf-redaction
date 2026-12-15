@@ -1,6 +1,6 @@
 # Third-party notices
 
-Local PDF Redaction's own source code is released under the MIT license in [LICENSE](./LICENSE).
+Local PDF Redaction's own source code is released under the GNU AGPL-3.0-or-later in [LICENSE](./LICENSE).
 The project depends on the following third-party components. Their licenses govern those
 components, and they affect what you may do when you redistribute the CLI, the Sidecar, the
 browser workbench, or the packaged desktop executable.
@@ -22,9 +22,13 @@ browser workbench, or the packaged desktop executable.
   license. The GitHub release zips are built and published on that basis: the complete corresponding
   source is this repository, at the matching tag.
 - **Offering this as a hosted service** to third parties also falls under the AGPL network clause.
-- If you need MIT-only terms, remove the PyMuPDF/MuPDF dependency and reimplement extraction and
-  redaction on a permissive engine (for example `pypdf` + `pdfminer.six` for text, plus your own
-  image-pixel handling). That is a functional downgrade: PyMuPDF is what makes true text-layer
-  deletion and intersecting-image pixel handling reliable here.
+- Because the project itself is AGPL-3.0, the combination with PyMuPDF/MuPDF is license-consistent:
+  publishing source under the AGPL satisfies both. No extra permissive-license gymnastics needed.
+- If you want a permissively licensed build instead, you would have to remove the PyMuPDF/MuPDF
+  dependency and reimplement extraction and redaction on other engines (for example `pypdf` +
+  `pdfminer.six` for text, plus your own image-pixel handling). That is a functional downgrade:
+  PyMuPDF is what makes true text-layer deletion and intersecting-image pixel handling reliable here.
+- If you need closed-source terms, a commercial license for this project is available
+  ([COMMERCIAL.md](./COMMERCIAL.md)); for the underlying engine, contact Artifex Software.
 
 Questions about commercial licensing of the underlying engine go to Artifex Software.

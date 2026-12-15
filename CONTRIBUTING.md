@@ -34,3 +34,10 @@ Copy one file in `src/local_pdf_redaction/locales/` and translate the values. Ke
 - Add or update tests for behavior changes.
 - Do not commit real personal data. Use synthetic fixtures only.
 - Note PDF structures that are not covered, such as scanned images or embedded attachments.
+
+## Licensing of contributions
+
+This project is released under the GNU AGPL-3.0-or-later. By sending a pull request you agree that
+your contribution is licensed under the same terms. If you cannot accept that, please open an issue
+describing the change instead so it can be reimplemented.
+

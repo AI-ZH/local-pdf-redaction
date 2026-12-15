@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.3
+
+- Relicensed the project from MIT to **GNU AGPL-3.0-or-later**, matching the AGPL-3.0/commercial dual licensing of PyMuPDF, MuPDF and MuPDF.js. Internal and personal use stays unrestricted; distributing modified builds or running a public hosted instance now requires publishing source.
+- Added `COMMERCIAL.md` documenting the dual-licensing path for closed-source use.
+- Updated README badges, website hero/footer copy, the browser workbench notice, and `THIRD_PARTY_NOTICES.md` to match the new license.
+- Added a contribution-licensing clause to `CONTRIBUTING.md`.
+
 ## 0.3.2
 
 - Added `--smoke-test` to `desktop_app.py`: the packaged app now probes its own Sidecar and exits with a status code, so a build that cannot boot is caught before release.

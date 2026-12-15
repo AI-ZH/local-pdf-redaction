@@ -3,7 +3,7 @@
 [English](./README.md) | 简体中文
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](./LICENSE)
 [![本地处理](https://img.shields.io/badge/data-local--first-purple)]()
 [![官方网站](https://img.shields.io/badge/官方网站-GitHub%20Pages-2ea44f)](https://ai-zh.github.io/local-pdf-redaction/)
 [![网页 Beta](https://img.shields.io/badge/网页-本地%20PDF%20脱敏-10b981)](https://ai-zh.github.io/local-pdf-redaction/studio.html)
@@ -263,4 +263,12 @@ PYTHONPATH=src python3 -m local_pdf_redaction --help
 
 ## 开源协议
 
-[MIT](./LICENSE)
+[GNU AGPL-3.0-or-later](./LICENSE)
+
+这是有意选择：PyMuPDF / MuPDF / MuPDF.js 采用 AGPL-3.0 或商业双授权，因此当你分发编译好的程序、或把它做成对外提供服务的网站时，整体应当遵循 AGPL。AGPL 保障你自由使用、研究、分享和修改本项目；若你修改后通过网络提供给别人使用，需要向使用者提供修改后的源码。
+
+- 个人使用、单位内部使用、科研用途：不受限制。
+- 分发修改后的版本，或对外运营公共服务：需按 AGPL 公开你的源码。
+- 嵌入闭源商业产品或闭源服务：可申请商业授权，见 [COMMERCIAL.md](./COMMERCIAL.md)。
+
+第三方组件保留各自许可，详见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。

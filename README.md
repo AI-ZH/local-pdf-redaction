@@ -3,7 +3,7 @@
 [简体中文](./README.zh-CN.md) | English
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](./LICENSE)
 [![Local-first](https://img.shields.io/badge/data-local--first-purple)]()
 [![Official website](https://img.shields.io/badge/official-website-GitHub%20Pages-2ea44f)](https://ai-zh.github.io/local-pdf-redaction/)
 [![Browser beta](https://img.shields.io/badge/web-local%20PDF%20redaction-10b981)](https://ai-zh.github.io/local-pdf-redaction/studio.html)
@@ -266,4 +266,12 @@ Issues, detector rules, tests, translations, and documentation improvements are 
 
 ## License
 
-Project source: [MIT](./LICENSE). Third-party components (PyMuPDF / MuPDF / MuPDF.js, optional pywebview and Tesseract) keep their own licenses and materially affect redistribution and hosted use — see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+Project source: [GNU AGPL-3.0-or-later](./LICENSE).
+
+This choice is deliberate: PyMuPDF / MuPDF / MuPDF.js are AGPL-3.0 or commercially licensed, so the combined work must be AGPL when you distribute binaries or run it as a network service. The AGPL gives you the freedom to use, study, share and modify this project; if you modify it and let others use it over a network, you must offer them the modified source.
+
+- Personal, internal and research use: unrestricted.
+- Distributing a modified build or running a public hosted version: publish your source under the AGPL.
+- Embedding it in a closed-source commercial product or service: a commercial license is available — see [COMMERCIAL.md](./COMMERCIAL.md).
+
+Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
