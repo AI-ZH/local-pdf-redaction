@@ -266,4 +266,4 @@ Issues, detector rules, tests, translations, and documentation improvements are 
 
 ## License
 
-[MIT](./LICENSE)
+Project source: [MIT](./LICENSE). Third-party components (PyMuPDF / MuPDF / MuPDF.js, optional pywebview and Tesseract) keep their own licenses and materially affect redistribution and hosted use — see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

@@ -275,6 +275,12 @@
         </div>
         <div class="progress" id="progress"><i id="progressBar"></i></div>
         <div class="status" id="status" role="status" aria-live="polite"></div>
+        <div class="warn-box" id="stallHelp" style="display:none;margin-top:12px">
+          <b>一直停在“加载 PDF 引擎”？</b>浏览器版需要现场下载约 10 MB 的 WASM 引擎，网络受限、浏览器内存紧张或 PDF 结构复杂时都可能卡住。可改用
+          <a href="https://github.com/AI-ZH/local-pdf-redaction/releases/latest" target="_blank" rel="noopener" style="color:#fde68a;text-decoration:underline">本地桌面版</a>，或按
+          <a href="https://github.com/AI-ZH/local-pdf-redaction#quick-start" target="_blank" rel="noopener" style="color:#fde68a;text-decoration:underline">README 的 CLI 用法</a>
+          在本机处理——结果一致，还支持扫描件 OCR 与附件清理。
+        </div>
       </section>
 
       <aside class="panel" aria-labelledby="privacy-title">
@@ -375,7 +381,8 @@
       review: $("review"), summary: $("summary"), hitGroups: $("hitGroups"),
       selectedCount: $("selectedCount"), selectAllBtn: $("selectAllBtn"), redactBtn: $("redactBtn"),
       result: $("result"), resultText: $("resultText"), downloadPdf: $("downloadPdf"),
-      downloadReport: $("downloadReport"), reportPreview: $("reportPreview"), restartBtn: $("restartBtn")
+      downloadReport: $("downloadReport"), reportPreview: $("reportPreview"), restartBtn: $("restartBtn"),
+      stallHelp: $("stallHelp")
     };
 
     const state = {
@@ -599,12 +606,16 @@
 
       els.analyzeBtn.disabled = true;
       els.redactBtn.disabled = true;
+      els.stallHelp.style.display = "none";
       setStatus("正在加载约 10 MB 的本地 PDF 引擎；首次打开可能需要一些时间…");
       setProgress(8);
       state.hits = [];
       state.warnings = [];
 
       let doc = null;
+      const stallTimer = window.setTimeout(() => {
+        els.stallHelp.style.display = "block";
+      }, 20000);
       const slowTimer = window.setTimeout(() => {
         setStatus("耗时过长通常是网络加载 WASM、复杂 PDF 或浏览器内存限制导致。请刷新重试；大文件、扫描件或批量处理建议使用本地桌面版。", "error");
       }, 45000);
@@ -676,6 +687,7 @@
         setProgress(null);
       } finally {
         window.clearTimeout(slowTimer);
+        window.clearTimeout(stallTimer);
         if (doc) {
           try { doc.destroy?.(); } catch {}
         }
@@ -916,6 +928,7 @@
       els.fileMeta.classList.add("show");
       els.analyzeBtn.disabled = false;
       setStatus("文件已在本地就绪，点击“开始识别”。");
+      loadMupdf().catch(() => {});
     }
 
     els.fileInput.addEventListener("change", async () => {
