@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Added `.github/workflows/windows-desktop.yml`: pushing a `v*` tag now builds the portable Windows executable on a GitHub-hosted runner and attaches the zip to that release.
+- Version bump only; no behavior changes since 0.3.0.
+
 ## 0.3.0
 
 - Added residual-content purge: embedded attachments, sensitive outline entries, annotations, credential links and form-field values are removed along with the text layer. `--keep-attachments` keeps attachments when legally required.
