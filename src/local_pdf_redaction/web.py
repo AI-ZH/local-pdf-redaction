@@ -32,6 +32,8 @@ import pymupdf
 from . import __version__
 from .patterns import ALL_RULES, DEFAULT_RULES, detect_matches, mask_value
 from .redactor import (
+    IMAGE_INPUT_EXTENSIONS,
+    IMAGE_MIME_TYPES,
     EncryptedPDFError,
     OCRError,
     PDFRedactorError,
@@ -39,8 +41,11 @@ from .redactor import (
     _page_text_and_word_spans,
     _rects_for_span,
     apply_redactions_and_cleanup,
+    image_output_extension,
     ocr_languages,
+    open_input,
     save_document,
+    save_image_output,
 )
 from .residual import ResidualReport, residual_summary
 
@@ -174,6 +179,37 @@ def _split_keywords(raw: str) -> list[str]:
     return [item.strip() for item in re.split(r"[,\n;，；]", raw or "") if item.strip()]
 
 
+def detect_upload_kind(filename: str, content: bytes) -> str | None:
+    """Identify supported uploads by magic bytes, falling back to extension."""
+
+    suffix = Path(filename or "").suffix.lower()
+    if content.startswith(b"%PDF-"):
+        return "pdf"
+
+    has_image_magic = (
+        content.startswith(b"\xff\xd8\xff")  # JPEG
+        or content.startswith(b"\x89PNG\r\n\x1a\n")  # PNG
+        or content.startswith(b"BM")  # BMP
+        or content.startswith(b"II*\x00")  # TIFF little-endian
+        or content.startswith(b"MM\x00*")  # TIFF big-endian
+        or (len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP")
+    )
+    if has_image_magic or suffix in IMAGE_INPUT_EXTENSIONS:
+        return "image"
+    if suffix == ".pdf":
+        # A broken/truncated PDF; let the decoder produce the precise error.
+        return "pdf"
+    return None
+
+
+def input_suffix(filename: str, kind: str) -> str:
+    suffix = Path(filename or "").suffix.lower()
+    allowed = IMAGE_INPUT_EXTENSIONS if kind == "image" else {".pdf"}
+    if suffix in allowed:
+        return suffix
+    return ".jpg" if kind == "image" else ".pdf"
+
+
 def _as_bool(value: str | None, default: bool = False) -> bool:
     if value is None:
         return default
@@ -188,11 +224,13 @@ def analyze_pdf_bytes(
     ocr_language: str,
     ocr_dpi: int,
     ocr_all_pages: bool,
+    image_input: bool = False,
 ) -> dict[str, Any]:
     try:
-        doc = pymupdf.open(input_path)
-    except Exception as exc:
-        raise PDFRedactorError(f"无法打开 PDF：{exc}") from exc
+        opened = open_input(input_path)
+    except PDFRedactorError as exc:
+        raise PDFRedactorError(f"无法打开 PDF/图片文件：{exc}") from exc
+    doc = opened.doc
 
     hits: list[dict[str, Any]] = []
     page_reports: list[dict[str, Any]] = []
@@ -202,13 +240,14 @@ def analyze_pdf_bytes(
         if doc.needs_pass:
             raise EncryptedPDFError("encrypted PDF")
 
+        ocr_effective = ocr or image_input
         page_count = doc.page_count
         for page_index, page in enumerate(doc):
             native_text, native_spans = _page_text_and_word_spans(page)
             is_scanned = len(native_text.strip()) < 20 and bool(page.get_images(full=True))
             used_ocr = False
 
-            if ocr and (ocr_all_pages or is_scanned):
+            if ocr_effective and (ocr_all_pages or is_scanned or image_input):
                 text, spans = _ocr_text_and_word_spans(page, ocr_language, ocr_dpi)
                 used_ocr = True
             else:
@@ -253,6 +292,9 @@ def analyze_pdf_bytes(
             elif is_scanned:
                 warnings.append(f"scanned_or_image_page:{page_index + 1}")
 
+        if image_input:
+            warnings.append("image_input")
+
         if hasattr(doc, "embfile_count"):
             try:
                 count = doc.embfile_count()
@@ -262,20 +304,24 @@ def analyze_pdf_bytes(
                 pass
 
         return {
+            "kind": opened.kind,
+            "pixelSize": list(opened.pixel_size) if opened.pixel_size else None,
             "pageCount": page_count,
             "hits": hits,
             "warnings": warnings,
             "pageReports": page_reports,
             "ocr": {
-                "enabled": ocr,
-                "engine": "tesseract" if ocr else None,
-                "language": ocr_language if ocr else None,
-                "dpi": ocr_dpi if ocr else None,
-                "allPages": ocr_all_pages if ocr else False,
+                "enabled": ocr_effective,
+                "engine": "tesseract" if ocr_effective else None,
+                "language": ocr_language if ocr_effective else None,
+                "dpi": ocr_dpi if ocr_effective else None,
+                "allPages": ocr_all_pages if ocr_effective else False,
+                "forcedByImage": image_input,
             },
         }
     finally:
-        doc.close()
+        if not doc.is_closed:
+            doc.close()
 
 
 def apply_selected_redactions(
@@ -285,8 +331,11 @@ def apply_selected_redactions(
     rules: list[str] | None = None,
     keywords: list[str] | None = None,
     strip_attachments: bool = True,
+    image_output: bool = False,
+    pixel_size: tuple[int, int] | None = None,
 ) -> ResidualReport:
-    doc = pymupdf.open(input_path)
+    opened = open_input(input_path)
+    doc = opened.doc
     try:
         if doc.needs_pass:
             raise EncryptedPDFError("encrypted PDF")
@@ -312,7 +361,10 @@ def apply_selected_redactions(
             keywords or [],
             strip_attachments=strip_attachments,
         )
-        save_document(doc, output_path)
+        if image_output and output_path.suffix.lower() != ".pdf":
+            save_image_output(doc, output_path, pixel_size or opened.pixel_size or (0, 0))
+        else:
+            save_document(doc, output_path)
         return residual
     finally:
         if not doc.is_closed:
@@ -356,6 +408,7 @@ def build_web_report(
         "input_file_name": original_name,
         "output_file_name": output_name,
         "pages": analysis["pageCount"],
+        "input_kind": analysis.get("kind", "pdf"),
         "total_detected": len(analysis["hits"]),
         "redacted_hits": len(selected_hits),
         "selected_by_rule": by_rule,
@@ -363,7 +416,11 @@ def build_web_report(
         "pages_detail": [pages_detail[key] for key in sorted(pages_detail)],
         "warnings": analysis.get("warnings", []),
         "ocr": analysis.get("ocr", {}),
-        "metadata_cleanup": {"info_dictionary_cleared": True, "xmp_metadata_cleared": True},
+        "metadata_cleanup": (
+            {"re_encoded_image": True, "exif_and_source_metadata_preserved": False}
+            if analysis.get("kind") == "image"
+            else {"info_dictionary_cleared": True, "xmp_metadata_cleared": True}
+        ),
         "notice": "Report excludes raw matched values. Manually verify the output before distribution.",
     }
     if residual is not None:
@@ -385,11 +442,11 @@ class JobStore:
     def root(self) -> Path:
         return self._root
 
-    def create(self, original_name: str, content: bytes) -> tuple[str, Path]:
+    def create(self, original_name: str, content: bytes, suffix: str = ".pdf") -> tuple[str, Path]:
         job_id = uuid.uuid4().hex
         job_dir = self._root / job_id
         job_dir.mkdir(parents=True, exist_ok=True)
-        input_path = job_dir / "input.pdf"
+        input_path = job_dir / f"input{suffix}"
         input_path.write_bytes(content)
         try:
             os.chmod(input_path, 0o600)
@@ -402,6 +459,9 @@ class JobStore:
                 "original_name": original_name,
                 "input_path": input_path,
                 "dir": job_dir,
+                "kind": "pdf",
+                "pixel_size": None,
+                "source_extension": suffix,
                 "analysis": None,
                 "pdf_path": None,
                 "report_path": None,
@@ -508,7 +568,7 @@ def make_handler(
             self.wfile.write(body)
 
         def _send_file(
-            self, path: Path, download_name: str, content_type: str, fallback_name: str = "download.pdf"
+            self, path: Path, download_name: str, content_type: str, fallback_name: str = "download.bin"
         ) -> None:
             size = path.stat().st_size
             encoded_name = quote(download_name)
@@ -592,11 +652,11 @@ def make_handler(
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "脱敏文件不存在"})
                     return
                 output_name = Path(path).name
-                self._send_file(
-                    Path(path),
-                    output_name,
-                    mimetypes.guess_type(output_name)[0] or "application/pdf",
+                guessed = mimetypes.guess_type(output_name)[0]
+                content_type = guessed or IMAGE_MIME_TYPES.get(
+                    Path(output_name).suffix.lower(), "application/octet-stream"
                 )
+                self._send_file(Path(path), output_name, content_type)
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
@@ -658,17 +718,20 @@ def make_handler(
             fields, files = parse_multipart(body, content_type)
             upload = files.get("file")
             if not upload or not upload.get("content"):
-                raise ValueError("未收到 PDF 文件")
+                raise ValueError("未收到文件")
 
             content = upload["content"]
             if len(content) > MAX_UPLOAD_BYTES:
                 raise ValueError("文件超过 300 MB 限制")
-            if not content.startswith(b"%PDF-"):
-                raise ValueError("文件不是有效的 PDF（缺少 %PDF- 文件头）")
 
-            original_name = upload["filename"] or "document.pdf"
-            if not original_name.lower().endswith(".pdf") and upload.get("content_type") != "application/pdf":
-                raise ValueError("仅支持 PDF 文件")
+            original_name = upload["filename"] or "document"
+            kind = detect_upload_kind(original_name, content)
+            if kind is None:
+                raise ValueError(
+                    "仅支持 PDF 或常见图片（PNG/JPG/WebP/BMP/TIFF）；"
+                    "请确认文件没有损坏或改传 PDF。"
+                )
+            suffix = input_suffix(original_name, kind)
 
             rules = _rules_from_fields(fields)
             keyword_field = fields.get("keywords") or [""]
@@ -683,7 +746,7 @@ def make_handler(
             if not 72 <= ocr_dpi <= 600:
                 raise ValueError("OCR DPI 需在 72 到 600 之间")
 
-            job_id, input_path = jobs.create(original_name, content)
+            job_id, input_path = jobs.create(original_name, content, suffix=suffix)
             try:
                 analysis = analyze_pdf_bytes(
                     input_path,
@@ -693,6 +756,7 @@ def make_handler(
                     ocr_language=ocr_language,
                     ocr_dpi=ocr_dpi,
                     ocr_all_pages=ocr_all_pages,
+                    image_input=(kind == "image"),
                 )
             except Exception:
                 # Never keep a copy of a file we could not analyze.
@@ -701,7 +765,15 @@ def make_handler(
                     shutil.rmtree(created["dir"], ignore_errors=True)
                 raise
 
-            jobs.update(job_id, analysis=analysis, rules=rules, keywords=keywords)
+            jobs.update(
+                job_id,
+                analysis=analysis,
+                rules=rules,
+                keywords=keywords,
+                kind=kind,
+                pixel_size=tuple(analysis["pixelSize"]) if analysis.get("pixelSize") else None,
+                source_extension=suffix,
+            )
             self._send_json(
                 HTTPStatus.OK,
                 {
@@ -734,8 +806,13 @@ def make_handler(
             analysis = job["analysis"]
             selected_hits = [hit for hit in analysis["hits"] if hit["id"] in selected_set]
 
-            original_stem = _safe_stem(job.get("original_name", "document.pdf"))
-            output_name = f"{original_stem}.redacted.pdf"
+            original_stem = _safe_stem(job.get("original_name", "document"))
+            is_image_job = job.get("kind") == "image"
+            if is_image_job:
+                output_ext = image_output_extension(job.get("source_extension"))
+                output_name = f"{original_stem}.redacted{output_ext}"
+            else:
+                output_name = f"{original_stem}.redacted.pdf"
             report_name = f"{original_stem}.redaction-report.json"
             output_path = job["dir"] / output_name
             report_path = job["dir"] / report_name
@@ -746,6 +823,8 @@ def make_handler(
                 selected_hits,
                 job.get("rules") or list(DEFAULT_RULES),
                 job.get("keywords") or [],
+                image_output=is_image_job,
+                pixel_size=job.get("pixel_size"),
             )
             report = build_web_report(
                 job.get("original_name", "document.pdf"),

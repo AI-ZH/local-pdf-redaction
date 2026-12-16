@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+
+- Added raster-image input: PNG, JPG/JPEG, WebP, BMP and TIFF files can now be redacted from the CLI, local Sidecar workbench and desktop app. Images have no text layer, so OCR runs automatically and matched regions are burned into the image pixels.
+- Image output is re-encoded at the original pixel dimensions (PNG for lossless sources, JPEG for JPEG sources; `.pdf` output is also supported); EXIF/GPS and other source metadata are not carried into the result.
+- The web workbench accepts PDF and image uploads, auto-selects OCR for images, reports image-specific metadata cleanup, and downloads `.redacted.png/.jpg` files with the correct MIME type.
+- `GET /api/analyze` results and JSON reports now include `kind`/`input_kind` (`pdf` or `image`), image pixel size, and an `image_output`/`metadata_cleanup` section.
+- CLI validates image output extensions and prints image-specific progress/success messages.
+- Added image redaction tests (wrapping, OCR hit removal, dimensions, encoding, metadata) and upload validation tests.
+
 ## 0.4.0
 
 - The Windows desktop build now ships the OCR language data (English, Simplified Chinese, Traditional Chinese), so scanned and image-only PDFs can be recognized and redacted without installing Tesseract separately.

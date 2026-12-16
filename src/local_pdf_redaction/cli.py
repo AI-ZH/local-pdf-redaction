@@ -11,9 +11,11 @@ from . import __version__
 from .i18n import SUPPORTED_LANGUAGES, Translator, detect_language_from_argv
 from .patterns import ALL_RULES, parse_rules
 from .redactor import (
+    IMAGE_OUTPUT_EXTENSIONS,
     EncryptedPDFError,
     OCRError,
     PDFRedactorError,
+    is_image_path,
     redact_pdf,
     scan_pdf,
     write_report,
@@ -138,6 +140,9 @@ def _print_warnings(
         elif warning.startswith("scanned_or_image_page:"):
             page = warning.split(":", 1)[1]
             print(f"[!] {translator.get('warn_scanned_page', page=page)}")
+        elif warning == "image_input":
+            # Already announced before scanning; nothing actionable to print.
+            continue
         elif warning.startswith("embedded_attachments:"):
             count = warning.split(":", 1)[1]
             if keep_attachments:
@@ -207,6 +212,22 @@ def main(argv: Sequence[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 2
+
+        if (
+            is_image_path(input_path)
+            and output_path.suffix.lower() != ".pdf"
+            and output_path.suffix.lower() not in IMAGE_OUTPUT_EXTENSIONS
+        ):
+            print(
+                translator.get(
+                    "err_image_output_format", suffix=output_path.suffix or "(none)"
+                ),
+                file=sys.stderr,
+            )
+            return 2
+
+    if is_image_path(input_path):
+        print(translator.get("msg_image_input"))
 
     print(translator.get("msg_scanning", path=input_path))
 
@@ -297,7 +318,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.dry_run:
         print(translator.get("msg_dry_run"))
     elif output_path:
-        print(translator.get("msg_saved", path=output_path))
+        if is_image_path(input_path) and output_path.suffix.lower() != ".pdf":
+            print(translator.get("msg_image_saved", path=output_path))
+        else:
+            print(translator.get("msg_saved", path=output_path))
 
     return 0
 

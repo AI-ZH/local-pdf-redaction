@@ -45,5 +45,8 @@
   "rule_keyword": "Заданные пользователем точные ключевые слова.",
   "arg_keep_attachments": "Сохранять встроенные вложения. По умолчанию они удаляются, так как вложение может содержать исходный конфиденциальный файл.",
   "msg_residual_cleanup": "Дополнительно очищено вне текста страниц: вложений — {attachments}, закладок — {outline}, аннотаций — {annotations}, ссылок — {links}, полей формы — {forms}.",
-  "msg_attachments_kept": "Встроенные вложения сохранены по запросу ({count}); проверьте их перед передачей файла."
+  "msg_attachments_kept": "Встроенные вложения сохранены по запросу ({count}); проверьте их перед передачей файла.",
+  "msg_image_input": "Image input: OCR runs automatically because images have no text layer.",
+  "err_image_output_format": "Image output must use .png or .jpg/.jpeg (or .pdf); got: {suffix}",
+  "msg_image_saved": "Redacted image saved to: {path}"
 }

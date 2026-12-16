@@ -165,7 +165,7 @@ def test_rejects_non_pdf_upload(server) -> None:
         headers={"Content-Type": content_type, "X-LPR-Token": server["token"]},
     )
     assert status == 400
-    assert "%PDF" in json.loads(raw)["error"]
+    assert "PDF" in json.loads(raw)["error"]
 
 
 def test_rejects_wrong_token(server) -> None:
@@ -208,3 +208,55 @@ def test_parse_multipart_handles_utf8_filename() -> None:
     assert fields["rules"] == ["email"]
     assert files["file"]["filename"] == "合同.pdf"
     assert files["file"]["content"] == b"%PDF-1.4 fake"
+
+def test_detect_upload_kind_by_magic_and_extension() -> None:
+    from local_pdf_redaction.web import detect_upload_kind
+
+    assert detect_upload_kind("a.pdf", b"%PDF-1.7 stuff") == "pdf"
+    assert detect_upload_kind("a.png", b"\x89PNG\r\n\x1a\n rest") == "image"
+    assert detect_upload_kind("a.jpg", b"\xff\xd8\xff\xe0 rest") == "image"
+    assert detect_upload_kind("a.webp", b"RIFFxxxxWEBP") == "image"
+    assert detect_upload_kind("a.tif", b"II*\x00 rest") == "image"
+    assert detect_upload_kind("a.png", b"not a real image but extension wins") == "image"
+    assert detect_upload_kind("a.txt", b"hello") is None
+
+
+def test_rejects_unsupported_upload_type(server) -> None:
+    body, content_type = encode_multipart(
+        {"rules": ["email"]},
+        {"file": ("notes.txt", b"just text", "text/plain")},
+    )
+    status, raw, _ = _request(
+        server["base"],
+        "/api/analyze",
+        data=body,
+        headers={"Content-Type": content_type, "X-LPR-Token": server["token"]},
+    )
+    assert status == 400
+    assert "图片" in json.loads(raw)["error"]
+
+
+def test_image_analyze_reports_missing_language_data(server, monkeypatch) -> None:
+    from local_pdf_redaction import redactor
+
+    # A valid one-page image; OCR is forced for image jobs and fails cleanly
+    # when no language data is available in the test environment.
+    image_doc = pymupdf.open()
+    image_doc.new_page(width=200, height=100)
+    png = image_doc[0].get_pixmap(dpi=72).tobytes("png")
+    image_doc.close()
+
+    monkeypatch.setattr(redactor, "ocr_languages", lambda: [])
+
+    body, content_type = encode_multipart(
+        {"rules": ["phone_cn"], "ocr": "false"},
+        {"file": ("shot.png", png, "image/png")},
+    )
+    status, raw, _ = _request(
+        server["base"],
+        "/api/analyze",
+        data=body,
+        headers={"Content-Type": content_type, "X-LPR-Token": server["token"]},
+    )
+    assert status == 422
+    assert "tessdata" in json.loads(raw)["error"]

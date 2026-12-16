@@ -28,6 +28,39 @@ class OCRError(PDFRedactorError):
     pass
 
 
+IMAGE_INPUT_EXTENSIONS = {
+    ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff",
+}
+IMAGE_OUTPUT_EXTENSIONS = {".png", ".jpg", ".jpeg"}
+IMAGE_MIME_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".bmp": "image/bmp",
+    ".tif": "image/tiff",
+    ".tiff": "image/tiff",
+}
+
+
+@dataclass
+class OpenedInput:
+    """A document ready for analysis plus image-specific output metadata."""
+
+    doc: pymupdf.Document
+    kind: str  # "pdf" or "image"
+    pixel_size: tuple[int, int] | None = None
+    source_extension: str | None = None
+
+    @property
+    def is_image(self) -> bool:
+        return self.kind == "image"
+
+
+def is_image_path(path: Path) -> bool:
+    return path.suffix.lower() in IMAGE_INPUT_EXTENSIONS
+
+
 def tessdata_dir() -> str | None:
     """Return the Tesseract language-data folder in use, or None if missing."""
     try:
@@ -56,6 +89,7 @@ class ScanResult:
     warnings: list[str] = field(default_factory=list)
     page_count: int = 0
     ocr: dict[str, Any] = field(default_factory=dict)
+    input_kind: str = "pdf"
 
     @property
     def total_hits(self) -> int:
@@ -228,18 +262,25 @@ def analyze_document(
     ocr_language: str = "eng",
     ocr_dpi: int = 300,
     ocr_all_pages: bool = False,
+    image_input: bool = False,
 ) -> ScanResult:
     if doc.needs_pass:
         raise EncryptedPDFError("encrypted PDF")
 
+    # Raster images have no text layer at all, so OCR is the only way to find
+    # their contents. Callers force the flag; record the effective state.
+    ocr_enabled = ocr or image_input
+
     result = ScanResult(
         page_count=doc.page_count,
+        input_kind="image" if image_input else "pdf",
         ocr={
-            "enabled": ocr,
-            "engine": "tesseract" if ocr else None,
-            "language": ocr_language if ocr else None,
-            "dpi": ocr_dpi if ocr else None,
-            "all_pages": ocr_all_pages if ocr else False,
+            "enabled": ocr_enabled,
+            "engine": "tesseract" if ocr_enabled else None,
+            "language": ocr_language if ocr_enabled else None,
+            "dpi": ocr_dpi if ocr_enabled else None,
+            "all_pages": ocr_all_pages if ocr_enabled else False,
+            "forced_by_image": image_input,
         },
     )
 
@@ -250,7 +291,7 @@ def analyze_document(
         )
         used_ocr = False
 
-        if ocr and (ocr_all_pages or is_scanned):
+        if ocr_enabled and (ocr_all_pages or is_scanned or image_input):
             text, spans = _ocr_text_and_word_spans(
                 page, ocr_language, ocr_dpi
             )
@@ -292,6 +333,9 @@ def analyze_document(
             result.warnings.append(
                 f"scanned_or_image_page:{page_index + 1}"
             )
+
+    if image_input:
+        result.warnings.append("image_input")
 
     attachments = _attachment_count(doc)
     if attachments:
@@ -344,6 +388,49 @@ def open_pdf(path: Path) -> pymupdf.Document:
     return doc
 
 
+def open_image_as_pdf(path: Path) -> tuple[pymupdf.Document, tuple[int, int]]:
+    """Wrap a raster image in a one-page PDF so redaction annotations work.
+
+    Documents opened directly from an image do not support redaction
+    annotations ("is no PDF"). Placing the image on a same-sized PDF page keeps
+    OCR coordinates, pixel redaction and rendering in one coordinate system.
+    Returns the new document and the source pixel dimensions.
+    """
+
+    try:
+        pixel_map = pymupdf.Pixmap(str(path))
+        width, height = pixel_map.width, pixel_map.height
+        pixel_map = None  # release the decoded bitmap before building the page
+        with pymupdf.open(str(path)) as source:
+            rect = pymupdf.Rect(source[0].rect)
+        if rect.width <= 1 or rect.height <= 1:
+            rect = pymupdf.Rect(0, 0, width, height)
+
+        doc = pymupdf.open()
+        page = doc.new_page(width=rect.width, height=rect.height)
+        page.insert_image(rect, filename=str(path))
+    except PDFRedactorError:
+        raise
+    except Exception as exc:
+        raise PDFRedactorError(f"无法打开图片 {path.name}: {exc}") from exc
+
+    return doc, (width, height)
+
+
+def open_input(path: Path) -> OpenedInput:
+    """Open a PDF or a supported raster image as a redaction-ready document."""
+
+    if is_image_path(path):
+        doc, pixel_size = open_image_as_pdf(path)
+        return OpenedInput(
+            doc=doc,
+            kind="image",
+            pixel_size=pixel_size,
+            source_extension=path.suffix.lower(),
+        )
+    return OpenedInput(doc=open_pdf(path), kind="pdf")
+
+
 def save_document(doc: pymupdf.Document, output_path: Path) -> None:
     """Write through a temporary file so a failed save never truncates output."""
 
@@ -373,6 +460,80 @@ def save_document(doc: pymupdf.Document, output_path: Path) -> None:
             os.replace(temporary_name, output_path)
         except OSError as exc:
             # Happens on Windows when the target is open in a PDF viewer.
+            raise PDFRedactorError(
+                f"cannot replace {output_path.name}; close it in other applications and retry: {exc}"
+            ) from exc
+        temporary_name = ""
+    finally:
+        if temporary_name and os.path.exists(temporary_name):
+            try:
+                os.unlink(temporary_name)
+            except OSError:
+                pass
+
+
+def image_output_extension(source_extension: str | None) -> str:
+    """Pick a writable encoder for a redacted image.
+
+    MuPDF encodes PNG and JPEG; lossless sources stay PNG while JPEG sources
+    stay JPEG. WebP/BMP/TIFF inputs are re-encoded as PNG.
+    """
+
+    if source_extension in {".jpg", ".jpeg"}:
+        return ".jpg"
+    return ".png"
+
+
+def save_image_output(
+    doc: pymupdf.Document,
+    output_path: Path,
+    pixel_size: tuple[int, int],
+    *,
+    jpeg_quality: int = 95,
+) -> None:
+    """Render the redacted page back to a raster image at original pixels.
+
+    Re-rendering drops every source metadata field (EXIF, GPS, XMP), and the
+    redacted pixels are already burned into the page by apply_redactions.
+    """
+
+    suffix = output_path.suffix.lower()
+    if suffix not in IMAGE_OUTPUT_EXTENSIONS:
+        raise PDFRedactorError(
+            "图片输出仅支持 .png 或 .jpg/.jpeg；如需保留其他格式，请输出为 .pdf"
+        )
+
+    width, height = pixel_size
+    page = doc[0]
+    zoom_x = width / page.rect.width
+    zoom_y = height / page.rect.height
+    try:
+        pixel_map = page.get_pixmap(
+            matrix=pymupdf.Matrix(zoom_x, zoom_y), alpha=False
+        )
+        if suffix in {".jpg", ".jpeg"}:
+            encoded = pixel_map.tobytes("jpg", jpg_quality=jpeg_quality)
+        else:
+            encoded = pixel_map.tobytes("png")
+    except Exception as exc:
+        raise PDFRedactorError(f"无法编码输出图片: {exc}") from exc
+
+    try:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=".image-redactor-",
+            suffix=suffix,
+            dir=str(output_path.parent),
+        )
+    except OSError as exc:
+        raise PDFRedactorError(f"cannot write to {output_path.parent}: {exc}") from exc
+
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(encoded)
+        try:
+            os.replace(temporary_name, output_path)
+        except OSError as exc:
             raise PDFRedactorError(
                 f"cannot replace {output_path.name}; close it in other applications and retry: {exc}"
             ) from exc
@@ -422,6 +583,7 @@ def build_report(
         "input_file_name": input_path.name,
         "output_file_name": output_path.name if output_path else None,
         "pages": result.page_count,
+        "input_kind": result.input_kind,
         "total_hits": result.total_hits,
         "rules": rules,
         "ocr": result.ocr,
@@ -430,6 +592,11 @@ def build_report(
     }
     if residual is not None:
         payload["residual"] = residual_summary(residual)
+    if result.input_kind == "image":
+        payload["image_output"] = {
+            "re_encoded": True,
+            "source_metadata_preserved": False,
+        }
     return payload
 
 
@@ -450,22 +617,29 @@ def scan_pdf(
     ocr_dpi: int = 300,
     ocr_all_pages: bool = False,
 ) -> dict[str, Any]:
+    opened: OpenedInput | None = None
     try:
-        with pymupdf.open(input_path) as doc:
-            result = analyze_document(
-                doc,
-                rules,
-                keywords,
-                ocr=ocr,
-                ocr_language=ocr_language,
-                ocr_dpi=ocr_dpi,
-                ocr_all_pages=ocr_all_pages,
-            )
-            return build_report(input_path, result, rules, language=language)
+        opened = open_input(input_path)
+        result = analyze_document(
+            opened.doc,
+            rules,
+            keywords,
+            ocr=ocr,
+            ocr_language=ocr_language,
+            ocr_dpi=ocr_dpi,
+            ocr_all_pages=ocr_all_pages,
+            image_input=opened.is_image,
+        )
+        return build_report(input_path, result, rules, language=language)
     except (EncryptedPDFError, OCRError):
         raise
     except Exception as exc:
+        if isinstance(exc, PDFRedactorError):
+            raise
         raise PDFRedactorError(str(exc)) from exc
+    finally:
+        if opened is not None and not opened.doc.is_closed:
+            opened.doc.close()
 
 
 def redact_pdf(
@@ -480,7 +654,8 @@ def redact_pdf(
     ocr_all_pages: bool = False,
     strip_attachments: bool = True,
 ) -> dict[str, Any]:
-    doc = open_pdf(input_path)
+    opened = open_input(input_path)
+    doc = opened.doc
 
     try:
         result = analyze_document(
@@ -491,6 +666,7 @@ def redact_pdf(
             ocr_language=ocr_language,
             ocr_dpi=ocr_dpi,
             ocr_all_pages=ocr_all_pages,
+            image_input=opened.is_image,
         )
         residual = apply_redactions_and_cleanup(
             doc,
@@ -499,7 +675,10 @@ def redact_pdf(
             keywords,
             strip_attachments=strip_attachments,
         )
-        save_document(doc, output_path)
+        if opened.is_image and output_path.suffix.lower() != ".pdf":
+            save_image_output(doc, output_path, opened.pixel_size or (0, 0))
+        else:
+            save_document(doc, output_path)
 
         return build_report(
             input_path,

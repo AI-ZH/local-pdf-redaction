@@ -21,7 +21,7 @@ A black rectangle can hide text visually, but the original characters may still 
 
 The GitHub Pages site includes a browser-based workbench at [`/studio.html`](https://ai-zh.github.io/local-pdf-redaction/studio.html). It uses self-hosted MuPDF.js/WebAssembly to detect matches, let users confirm them, apply PDF redaction annotations, clean common metadata, and download the result without sending the file to a server.
 
-The browser beta targets selectable-text PDFs and now also purges embedded attachments, outline entries, annotations, links and form-field values. Scanned-PDF OCR and batch processing remain CLI/roadmap capabilities.
+The browser beta targets selectable-text PDFs and now also purges embedded attachments, outline entries, annotations, links and form-field values. Scanned-PDF OCR, raster-image redaction and batch processing are available in the local Sidecar/desktop build and the CLI.
 
 > **License note:** the original project source is provided under the terms in [LICENSE](./LICENSE), but PyMuPDF, MuPDF, and MuPDF.js are distributed under AGPL-3.0/commercial dual licensing. Review those terms—or obtain an Artifex commercial license—before redistributing binaries, offering a hosted service, or using this project in proprietary software.
 
@@ -52,6 +52,7 @@ The sample below is generated from entirely synthetic data.
 
 - **True text-layer redaction**: removes matched text instead of merely covering it.
 - **Optional scanned-PDF OCR**: use Tesseract to detect and redact text in image-only pages.
+- **Raster image input**: redact PNG/JPG/WebP/BMP/TIFF screenshots and photos. Images are OCR'd automatically, matched regions are burned into the pixels, and output is re-encoded without EXIF/GPS metadata.
 - **Runs entirely on your machine**: files never leave your device and it works offline.
 - **Built-in detectors**:
   - Email addresses
@@ -167,6 +168,14 @@ pdf-redact scanned.pdf \
 ```
 
 Use `--ocr-all-pages` only when you want OCR even on pages that already have a native text layer.
+
+Redact a screenshot or photo (image input always runs OCR; lossless sources output PNG and JPEG sources output JPG, or use `.pdf` output):
+
+```bash
+pdf-redact screenshot.png \
+  -o screenshot.redacted.png \
+  --ocr-lang eng+chi_sim
+```
 
 ## CLI options
 

@@ -45,5 +45,8 @@
   "rule_keyword": "Palavras-chave literais fornecidas pelo usuário.",
   "arg_keep_attachments": "Manter os anexos incorporados. Por padrão eles são removidos, pois um anexo pode conter o arquivo sensível original.",
   "msg_residual_cleanup": "Também limpo fora do texto da página: {attachments} anexo(s), {outline} marcador(es), {annotations} anotação(ões), {links} link(s), {forms} campo(s) de formulário.",
-  "msg_attachments_kept": "{count} anexo(s) embutido(s) mantido(s) conforme solicitado; revise antes de compartilhar."
+  "msg_attachments_kept": "{count} anexo(s) embutido(s) mantido(s) conforme solicitado; revise antes de compartilhar.",
+  "msg_image_input": "Image input: OCR runs automatically because images have no text layer.",
+  "err_image_output_format": "Image output must use .png or .jpg/.jpeg (or .pdf); got: {suffix}",
+  "msg_image_saved": "Redacted image saved to: {path}"
 }

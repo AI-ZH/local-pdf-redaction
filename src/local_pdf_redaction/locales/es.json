@@ -45,5 +45,8 @@
   "rule_keyword": "Palabras literales proporcionadas por el usuario.",
   "arg_keep_attachments": "Conservar los archivos adjuntos incrustados. Por defecto se eliminan, porque un adjunto puede contener el archivo confidencial original.",
   "msg_residual_cleanup": "También se limpiaron fuera del texto de la página: {attachments} adjunto(s), {outline} marcador(es), {annotations} anotación(es), {links} enlace(s), {forms} campo(s) de formulario.",
-  "msg_attachments_kept": "Se conservaron {count} archivo(s) adjunto(s) incrustado(s) según lo solicitado; revíselos antes de compartir."
+  "msg_attachments_kept": "Se conservaron {count} archivo(s) adjunto(s) incrustado(s) según lo solicitado; revíselos antes de compartir.",
+  "msg_image_input": "Image input: OCR runs automatically because images have no text layer.",
+  "err_image_output_format": "Image output must use .png or .jpg/.jpeg (or .pdf); got: {suffix}",
+  "msg_image_saved": "Redacted image saved to: {path}"
 }

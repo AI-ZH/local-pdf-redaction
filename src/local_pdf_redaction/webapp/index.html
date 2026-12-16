@@ -92,19 +92,19 @@
 </div></header>
 
 <main class="wrap">
-  <h1>本地 PDF <span class="grad">真脱敏工作台</span></h1>
-  <p class="lead">识别、逐项确认、删除文本层、处理相交图像像素并清理元数据。后端运行在本机，文件不会发送到外部服务器。</p>
+  <h1>本地 PDF / 图片 <span class="grad">真脱敏工作台</span></h1>
+  <p class="lead">识别、逐项确认、删除文本层或抹除图片像素，并清理元数据。后端运行在本机，文件不会发送到外部服务器。</p>
 
   <div class="grid">
     <section class="panel">
-      <h2>1. 选择 PDF 与规则</h2>
-      <p class="sub">支持可复制文本型 PDF；启用 OCR 后可处理扫描件（需本机安装 Tesseract）。</p>
+      <h2>1. 选择文件与规则</h2>
+      <p class="sub">支持文本型/扫描 PDF，以及 PNG、JPG、WebP、BMP、TIFF 图片；图片会自动 OCR 识别后抹除对应像素。</p>
 
       <label class="drop" id="drop">
         <div class="icon">⇪</div>
-        <strong>点击选择或拖入 PDF</strong>
+        <strong>点击选择或拖入 PDF / 图片</strong>
         <span>单文件最大 300 MB，仅在本机临时目录处理</span>
-        <input id="file" type="file" accept=".pdf,application/pdf">
+        <input id="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,application/pdf,image/*">
       </label>
       <div class="file" id="fileMeta">
         <div style="min-width:0"><div class="fname" id="fname"></div><div class="fsize" id="fsize"></div></div>
@@ -154,18 +154,19 @@
       <p class="sub">Sidecar 只监听本机回环地址，并使用随机访问令牌。</p>
       <ul class="notes">
         <li><span class="tick">✓</span><b>不上传外部服务：</b>解析、OCR、Redaction 和报告均由本机 Python 核心完成。</li>
-        <li><span class="tick">✓</span><b>真删除文本层：</b>使用 PDF Redaction 注解，而非只画黑框。</li>
-        <li><span class="tick">✓</span><b>元数据清理：</b>清空文档信息并删除 XMP。</li>
-        <li><span class="tick">✓</span><b>残留内容清理：</b>删除嵌入附件，移除含敏感信息的书签、批注与链接，并清空对应表单字段。</li>
+        <li><span class="tick">✓</span><b>PDF 真删除文本层：</b>使用 Redaction 注解，而非只画黑框。</li>
+        <li><span class="tick">✓</span><b>图片像素抹除：</b>图片/扫描件经 OCR 定位后直接处理对应像素，输出新的 PNG/JPG。</li>
+        <li><span class="tick">✓</span><b>元数据清理：</b>PDF 清空文档信息并删除 XMP；图片重新编码，不保留 EXIF/GPS。</li>
+        <li><span class="tick">✓</span><b>残留内容清理：</b>PDF 会删除嵌入附件，移除含敏感信息的书签、批注与链接，并清空对应表单字段。</li>
         <li><span class="tick">✓</span><b>掩码报告：</b>JSON 不保存完整敏感值。</li>
       </ul>
-      <div class="warn">加密 PDF、页面文字已转为曲线的文件仍需额外人工检查；OCR 结果请务必复核。退出应用时会自动删除临时文件。</div>
+      <div class="warn">加密 PDF、文字已转为曲线的文件，以及 OCR 识别不清的图片仍需额外人工检查；脱敏结果请务必复核。退出应用时会自动删除临时文件。</div>
     </aside>
   </div>
 
   <section class="panel review" id="review">
     <div class="head">
-      <div><h2>2. 确认命中项</h2><p class="sub" style="margin:0">取消误报后执行真脱敏；也可以不选任何内容，仅清理元数据。</p></div>
+      <div><h2>2. 确认命中项</h2><p class="sub" style="margin:0">取消误报后执行脱敏；不选任何内容时，PDF 仅清理元数据，图片则重新编码并去除 EXIF。</p></div>
       <div class="chips" id="chips"></div>
     </div>
     <div class="groups" id="groups"></div>
@@ -173,7 +174,7 @@
       <div class="count">已选择 <strong id="count">0</strong> 项</div>
       <div class="actions" style="margin:0">
         <button id="toggleAll" type="button">全选/全不选</button>
-        <button class="danger" id="apply" type="button">生成脱敏 PDF</button>
+        <button class="danger" id="apply" type="button">生成脱敏文件</button>
       </div>
     </div>
   </section>
@@ -182,10 +183,10 @@
     <div class="center">
       <div class="okicon">✓</div>
       <h2>3. 下载并人工复核</h2>
-      <p class="sub" id="resultText">处理完成。请搜索原文、复制文本并检查页面图像后再外发。</p>
+      <p class="sub" id="resultText">处理完成。请检查输出内容后再外发。</p>
       <p class="sub" id="residualText"></p>
       <div class="actions" style="justify-content:center">
-        <a class="btn primary" id="pdfLink" download>下载脱敏 PDF</a>
+        <a class="btn primary" id="pdfLink" download>下载脱敏文件</a>
         <a class="btn" id="reportLink" download>下载 JSON 报告</a>
         <button class="btn" id="restart">处理另一个文件</button>
       </div>
@@ -198,7 +199,7 @@
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const token = params.get('token') || '';
-const state = { file:null, jobId:null, hits:[], warnings:[], info:null };
+const state = { file:null, kind:null, jobId:null, hits:[], warnings:[], info:null };
 const labels = {email:'邮箱',phone_cn:'手机号',id_card_cn:'身份证',bank_card:'银行卡',ipv4:'IPv4',url_credentials:'URL',keyword:'关键词'};
 
 // Only the browser-fallback desktop mode needs an in-page quit button; the
@@ -228,14 +229,14 @@ async function loadInfo(){
     const hint=$('ocrHint');
     if(ocr.available){
       const langs=(ocr.languages||[]).join('、');
-      hint.textContent=`图片型/扫描 PDF 可识别；本机可用语言数据：${langs}`;
+      hint.textContent=`扫描 PDF 与图片可识别；本机可用语言数据：${langs}`;
       hint.className='ok';
     }else{
-      hint.textContent='当前环境未找到 OCR 语言数据，OCR 不可用；请使用桌面版或安装 Tesseract 语言包';
+      hint.textContent='当前环境未找到 OCR 语言数据，图片与扫描件暂不可识别；请使用新版桌面版或安装 Tesseract 语言包';
       hint.className='bad';
     }
   }catch(err){
-    $('ocrHint').textContent='图片型/扫描 PDF 可识别';
+    $('ocrHint').textContent='扫描 PDF 与图片可识别';
   }
 }
 loadInfo();
@@ -257,17 +258,36 @@ async function api(path, options={}) {
   return data;
 }
 
+function fileKind(file){
+  const name=file.name||'';
+  if(/\.pdf$/i.test(name) || file.type==='application/pdf') return 'pdf';
+  if(/\.(png|jpe?g|webp|bmp|tiff?)$/i.test(name) || (file.type||'').startsWith('image/')) return 'image';
+  return null;
+}
+
 function setFile(file){
-  state.file=file; state.jobId=null; state.hits=[];
+  const kind=fileKind(file);
+  if(!kind){
+    state.file=null; state.kind=null;
+    $('file').value=''; $('fileMeta').classList.remove('show'); $('analyze').disabled=true;
+    status('请选择 PDF 或图片（PNG/JPG/WebP/BMP/TIFF）。','bad');
+    return;
+  }
+  state.file=file; state.kind=kind; state.jobId=null; state.hits=[];
   $('fname').textContent=file.name; $('fsize').textContent=fmt(file.size); $('fileMeta').classList.add('show');
   $('analyze').disabled=false; $('review').classList.remove('show'); $('result').classList.remove('show');
-  status('文件已就绪，点击“开始识别”。');
+  if(kind==='image'){
+    $('ocr').checked=true;
+    status('图片已就绪：将自动 OCR 识别，点击“开始识别”。');
+  }else{
+    status('PDF 已就绪，点击“开始识别”。');
+  }
 }
 
 $('file').addEventListener('change', e => e.target.files[0] && setFile(e.target.files[0]));
 ['dragenter','dragover'].forEach(n=>$('drop').addEventListener(n,e=>{e.preventDefault();$('drop').classList.add('drag')}));
 ['dragleave','drop'].forEach(n=>$('drop').addEventListener(n,e=>{e.preventDefault();$('drop').classList.remove('drag')}));
-$('drop').addEventListener('drop',e=>{const f=e.dataTransfer.files[0]; if(!f) return; if(!/\.pdf$/i.test(f.name) && f.type!=='application/pdf'){status('请选择 PDF 文件。','bad');return;} setFile(f)});
+$('drop').addEventListener('drop',e=>{const f=e.dataTransfer.files[0]; if(f) setFile(f);});
 $('remove').addEventListener('click',()=>location.reload());
 
 $('analyze').addEventListener('click', async ()=>{
@@ -279,7 +299,7 @@ $('analyze').addEventListener('click', async ()=>{
   fd.append('file',state.file);
   rules.forEach(r=>fd.append('rules',r));
   fd.append('keywords',keywords);
-  fd.append('ocr',$('ocr').checked);
+  fd.append('ocr',$('ocr').checked || state.kind==='image');
   fd.append('ocrLang',$('ocrLang').value);
   fd.append('ocrDpi',$('ocrDpi').value);
   fd.append('ocrAllPages',$('ocrAll').checked);
@@ -288,6 +308,7 @@ $('analyze').addEventListener('click', async ()=>{
   try{
     const data=await api('/api/analyze',{method:'POST',body:fd});
     state.jobId=data.jobId; state.hits=data.hits; state.warnings=data.warnings||[];
+    state.kind=data.kind||state.kind;
     progress(100); render(data); status(`识别完成：${data.hits.length} 个候选命中。`,'ok');
   }catch(err){ status(err.message,'err'); progress(null); }
   finally{ $('analyze').disabled=false; setTimeout(()=>progress(null),500); }
@@ -301,7 +322,9 @@ function render(data){
   data.hits.forEach(h=>{if(!groups.has(h.page))groups.set(h.page,[]);groups.get(h.page).push(h)});
   const root=$('groups'); root.innerHTML='';
   if(!data.hits.length){
-    root.innerHTML='<div class="warn" style="margin-top:0">未发现当前规则命中。仍可点击下方按钮清理元数据并另存。</div>';
+    root.innerHTML = data.kind==='image'
+      ? '<div class="warn" style="margin-top:0">未发现当前规则命中。仍可生成图片：输出会重新编码并去除 EXIF 等元数据。</div>'
+      : '<div class="warn" style="margin-top:0">未发现当前规则命中。仍可点击下方按钮清理元数据并另存。</div>';
   }
   [...groups.entries()].sort((a,b)=>a[0]-b[0]).forEach(([page,hits])=>{
     const g=document.createElement('div'); g.className='group';
@@ -314,9 +337,10 @@ function render(data){
     });
     root.appendChild(g);
   });
-  if(state.warnings.length){
+  const visibleWarnings=state.warnings.filter(w=>w!=='image_input');
+  if(visibleWarnings.length){
     const w=document.createElement('div'); w.className='warn';
-    w.innerHTML=state.warnings.map(warnText).join('<br>'); root.appendChild(w);
+    w.innerHTML=visibleWarnings.map(warnText).join('<br>'); root.appendChild(w);
   }
   updateCount();
   $('review').scrollIntoView({behavior:'smooth'});
@@ -340,7 +364,11 @@ $('apply').addEventListener('click',async()=>{
     progress(100);
     $('pdfLink').href=data.downloadUrl; $('reportLink').href=data.reportUrl;
     $('report').textContent=JSON.stringify(data.report,null,2);
-    $('resultText').textContent=`已处理 ${data.redactedHits} 个选中命中。请打开 PDF 搜索原文、尝试复制文本并检查图像区域。`;
+    const isImage=state.kind==='image';
+    $('pdfLink').textContent=isImage ? '下载脱敏图片' : '下载脱敏 PDF';
+    $('resultText').textContent=isImage
+      ? `已处理 ${data.redactedHits} 个选中命中。请打开图片放大检查黑块是否完全覆盖，并确认输出不含 EXIF 信息。`
+      : `已处理 ${data.redactedHits} 个选中命中。请打开 PDF 搜索原文、尝试复制文本并检查图像区域。`;
     const r=data.residual||{};
     const parts=[];
     if(r.attachments_removed) parts.push(`删除嵌入附件 ${r.attachments_removed} 个`);

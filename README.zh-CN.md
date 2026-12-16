@@ -21,7 +21,7 @@
 
 GitHub Pages 官网已提供浏览器工作台：[`/studio.html`](https://ai-zh.github.io/local-pdf-redaction/studio.html)。它使用自托管 MuPDF.js/WebAssembly 在本机完成识别、逐项确认、PDF Redaction 注解应用、常见元数据清理和结果下载，文件不会上传到服务器。
 
-当前网页版优先支持可复制文本型 PDF；扫描件 OCR、批量处理、附件和表单深度清理仍以 CLI 能力或后续迭代为主。
+纯浏览器版优先支持可复制文本型 PDF；扫描件 OCR、图片脱敏、批量处理以及附件和表单深度清理可使用本地 Sidecar/桌面版或 CLI。
 
 > **许可提示：**项目原创源码按 [LICENSE](./LICENSE) 提供，但 PyMuPDF、MuPDF 和 MuPDF.js 采用 AGPL-3.0/商业双授权。若要重新分发二进制、提供托管服务或用于专有软件，请先核对依赖许可，或向 Artifex 获取商业授权。
 
@@ -52,6 +52,7 @@ pdf-redact-web
 
 - **真正删除文本层**：不是简单添加黑色遮盖框。
 - **扫描件 OCR**：可选接入 Tesseract，对纯图片/扫描页面进行识别并处理对应图像像素。
+- **图片文件脱敏**：支持 PNG/JPG/WebP/BMP/TIFF 截图与照片，自动 OCR 后直接抹除命中像素；输出重新编码，不保留 EXIF/GPS 等元数据。
 - **全本机处理**：文件无需上传到任何第三方服务，断网也能用。
 - **内置检测规则**：
   - 电子邮箱；
@@ -167,6 +168,14 @@ pdf-redact scanned.pdf \
 ```
 
 只有在页面本身已有文本层、但你仍希望强制 OCR 时，才需要添加 `--ocr-all-pages`。
+
+对截图或照片等图片文件脱敏（图片会自动启用 OCR；无损格式输出 PNG，JPEG 来源输出 JPG，也可用 `.pdf` 输出）：
+
+```bash
+pdf-redact screenshot.png \
+  -o screenshot.redacted.png \
+  --ocr-lang eng+chi_sim
+```
 
 ## 命令参数
 
