@@ -190,6 +190,7 @@
         <a class="btn" id="reportLink" download>下载 JSON 报告</a>
         <button class="btn" id="restart">处理另一个文件</button>
       </div>
+      <p class="sub" id="saveText" style="min-height:1.2em;margin-top:10px"></p>
       <details><summary>查看报告</summary><pre id="report"></pre></details>
     </div>
   </section>
@@ -359,6 +360,7 @@ $('apply').addEventListener('click',async()=>{
   if(!state.jobId) return;
   const ids=selectedIds();
   $('apply').disabled=true; progress(25); status('正在应用 Redaction、清理元数据并保存…');
+  $('saveText').textContent='';
   try{
     const data=await api('/api/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId:state.jobId,selectedIds:ids})});
     progress(100);
@@ -382,6 +384,52 @@ $('apply').addEventListener('click',async()=>{
   }catch(err){ status(err.message,'err'); }
   finally{ $('apply').disabled=false; setTimeout(()=>progress(null),500); }
 });
+function desktopSaveApi(){
+  return (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_output==='function')
+    ? window.pywebview.api : null;
+}
+
+async function nativeSave(kind, trigger){
+  const api=desktopSaveApi();
+  if(!api || !state.jobId) return 'unsupported';
+  const original=trigger.textContent;
+  trigger.style.pointerEvents='none';
+  trigger.textContent='请在系统对话框中选择保存位置…';
+  $('saveText').textContent='';
+  let result;
+  try{
+    result=await api.save_output(state.jobId, kind, token);
+  }catch(err){
+    result={ok:false,error:String(err)};
+  }finally{
+    trigger.style.pointerEvents='';
+  }
+  if(result && result.ok){
+    trigger.textContent='已保存 ✓';
+    $('saveText').textContent='已保存到：'+result.path;
+    setTimeout(()=>{ trigger.textContent=original; }, 2500);
+    return 'saved';
+  }
+  trigger.textContent=original;
+  if(result && result.canceled) return 'canceled';
+  $('saveText').textContent=((result&&result.error)||'原生保存失败')+'，可改用浏览器方式下载。';
+  return 'failed';
+}
+
+function bindNativeDownload(linkId, kind){
+  const link=$(linkId);
+  link.addEventListener('click', async (event)=>{
+    if(!desktopSaveApi()) return; // 普通浏览器：保留默认 <a download> 行为
+    event.preventDefault();
+    const outcome=await nativeSave(kind, link);
+    if(outcome==='failed' && link.href){
+      // 最后兜底：交给 webview 导航/浏览器下载。
+      window.location.href=link.href;
+    }
+  });
+}
+bindNativeDownload('pdfLink','file');
+bindNativeDownload('reportLink','report');
 $('restart').addEventListener('click',()=>location.reload());
 </script>
 </body>

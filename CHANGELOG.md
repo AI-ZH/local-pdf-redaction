@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2
+
+- Fixed desktop downloads doing nothing: embedded pywebview windows do not handle `<a download>` clicks reliably. The desktop app now exposes a native Save-As bridge; “下载脱敏文件 / 下载 JSON 报告” open the system save dialog and copy the generated file to the chosen location, with the saved path shown in the UI. Browser mode keeps ordinary downloads.
+- Added tests for the save bridge (token check, missing job/file, cancel, file copy, report output).
+
 ## 0.5.1
 
 - Fixed redaction rectangle merging: word boxes are now merged per detected match instead of across all hits on a page. Tightly spaced adjacent lines (for example phone and email) no longer collapse into one large rectangle that could cover another line's label.
