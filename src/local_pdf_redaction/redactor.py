@@ -312,11 +312,16 @@ def analyze_document(
             if masked not in examples and len(examples) < 3:
                 examples.append(masked)
 
-            rects.extend(_rects_for_span(spans, match.start, match.end))
+            # Merge only the word boxes of this single match. Merging across
+            # distinct hits can union adjacent lines into one large rectangle
+            # whose left edge covers another line's label text.
+            match_rects = _merge_rects(
+                _rects_for_span(spans, match.start, match.end)
+            )
+            rects.extend(match_rects)
 
-        merged_rects = _merge_rects(rects)
-        if merged_rects:
-            result.targets[page_index] = merged_rects
+        if rects:
+            result.targets[page_index] = rects
 
         result.page_reports.append(
             {

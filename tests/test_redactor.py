@@ -196,3 +196,21 @@ class RedactorTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_adjacent_line_hits_are_not_merged_into_one_box():
+    """Distinct hits on tightly spaced lines must not union across lines."""
+    from local_pdf_redaction.redactor import analyze_document
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "Phone: 13812345678", fontsize=11)
+    page.insert_text((72, 113), "Email: alice@example.com", fontsize=11)
+
+    result = analyze_document(doc, ["phone_cn", "email"])
+    rects = result.targets[0]
+    doc.close()
+
+    assert len(rects) >= 2
+    # A single text line at 11pt is ~11pt tall; a union of both lines is >20pt.
+    assert all(rect.height < 20 for rect in rects), [tuple(r) for r in rects]

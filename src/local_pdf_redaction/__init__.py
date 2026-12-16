@@ -1,3 +1,3 @@
 """Local PDF Redaction: permanently remove sensitive text from PDFs."""
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"

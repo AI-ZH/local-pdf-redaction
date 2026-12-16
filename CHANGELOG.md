@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- Fixed redaction rectangle merging: word boxes are now merged per detected match instead of across all hits on a page. Tightly spaced adjacent lines (for example phone and email) no longer collapse into one large rectangle that could cover another line's label.
+- Added a regression test for adjacent-line hit separation.
+
 ## 0.5.0
 
 - Added raster-image input: PNG, JPG/JPEG, WebP, BMP and TIFF files can now be redacted from the CLI, local Sidecar workbench and desktop app. Images have no text layer, so OCR runs automatically and matched regions are burned into the image pixels.
