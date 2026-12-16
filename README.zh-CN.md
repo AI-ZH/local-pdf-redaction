@@ -34,7 +34,7 @@ pip install -e .
 pdf-redact-web
 ```
 
-服务只监听带随机令牌的 `127.0.0.1` 地址，并自动打开本机工作台；识别、OCR、Redaction 和报告均复用 Python 核心，不经过外部服务器。Windows 桌面版可从 [GitHub Releases](https://github.com/AI-ZH/local-pdf-redaction/releases/latest) 下载，也可在 Windows 上运行 `scripts/build_windows.ps1` 自行打包。
+服务只监听带随机令牌的 `127.0.0.1` 地址，并自动打开本机工作台；识别、OCR、Redaction 和报告均复用 Python 核心，不经过外部服务器。Windows 桌面版可从 [GitHub Releases](https://github.com/AI-ZH/local-pdf-redaction/releases/latest) 下载，已内置 OCR 语言包（英文、简体中文、繁体中文），扫描件无需另外安装 Tesseract；也可在 Windows 上运行 `scripts/build_windows.ps1` 自行打包。
 
 ## 终端演示
 
@@ -104,7 +104,7 @@ source .venv/bin/activate
 pip install -e .
 ```
 
-OCR 为可选能力，需要在系统中安装 Tesseract：
+OCR 为可选能力。Windows 桌面版已自带语言数据；直接使用命令行或 Python Sidecar 时，需要安装 Tesseract（语言包）：
 
 ```bash
 # Debian/Ubuntu，并安装简体中文语言包

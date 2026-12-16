@@ -34,7 +34,7 @@ pip install -e .
 pdf-redact-web
 ```
 
-It opens a token-protected `http://127.0.0.1` workbench in your browser. Files are processed by the same Python redaction core and are not sent to an external server. The Windows desktop package is attached to [GitHub Releases](https://github.com/AI-ZH/local-pdf-redaction/releases/latest); build it locally with `scripts/build_windows.ps1`.
+It opens a token-protected `http://127.0.0.1` workbench in your browser. Files are processed by the same Python redaction core and are not sent to an external server. The Windows desktop package is attached to [GitHub Releases](https://github.com/AI-ZH/local-pdf-redaction/releases/latest); it bundles OCR language data (English, Simplified and Traditional Chinese), so scanned PDFs work without installing Tesseract. Build it locally with `scripts/build_windows.ps1`.
 
 ## Terminal demo
 
@@ -104,7 +104,7 @@ source .venv/bin/activate
 pip install -e .
 ```
 
-OCR is optional and requires a system Tesseract installation:
+OCR is optional. The Windows desktop build ships its own language data; when using the CLI or the Python Sidecar directly, install Tesseract (language data):
 
 ```bash
 # Debian/Ubuntu, including Simplified Chinese data
