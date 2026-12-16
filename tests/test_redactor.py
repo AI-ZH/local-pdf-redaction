@@ -222,7 +222,7 @@ def test_exif_rotated_jpeg_keeps_upright_pixel_size(tmp_path) -> None:
     pytest.importorskip("PIL")
     from PIL import Image
 
-    from local_pdf_redaction.redactor import open_input, redact_pdf
+    from local_pdf_redaction.redactor import open_input, save_image_output
 
     # Raw 300x150 pixels tagged orientation=6 (phone portrait photo).
     image = Image.new("RGB", (300, 150), "white")
@@ -235,10 +235,11 @@ def test_exif_rotated_jpeg_keeps_upright_pixel_size(tmp_path) -> None:
     try:
         assert opened.pixel_size == (150, 300)
         assert opened.doc[0].rect.height > opened.doc[0].rect.width
+        # No OCR here so the test also runs on machines without tessdata.
+        output = tmp_path / "phone-out.jpg"
+        save_image_output(opened.doc, output, opened.pixel_size)
     finally:
         opened.doc.close()
 
-    output = tmp_path / "phone.redacted.jpg"
-    redact_pdf(source, output, ["email"])
     with Image.open(output) as result:
         assert result.size == (150, 300)

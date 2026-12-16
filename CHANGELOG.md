@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.4
+
+- Test-only fix: the EXIF orientation regression test no longer requires OCR language data, so CI passes on machines without tessdata. No runtime changes since 0.5.3.
+
 ## 0.5.3
 
 - Fixed EXIF-rotated photos (e.g. phone JPEGs) coming out distorted or sideways: the image is now rendered upright at its real pixel size before OCR and redaction, and the output keeps the upright dimensions.
