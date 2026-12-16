@@ -28,6 +28,27 @@ class OCRError(PDFRedactorError):
     pass
 
 
+def tessdata_dir() -> str | None:
+    """Return the Tesseract language-data folder in use, or None if missing."""
+    try:
+        path = pymupdf.get_tessdata()
+    except Exception:
+        return None
+    return path if path and Path(path).is_dir() else None
+
+
+def ocr_languages() -> list[str]:
+    """Languages available in the active tessdata folder (empty when unavailable)."""
+    folder = tessdata_dir()
+    if not folder:
+        return []
+    try:
+        names = sorted(Path(folder).glob("*.traineddata"))
+    except OSError:
+        return []
+    return [p.name[: -len(".traineddata")] for p in names]
+
+
 @dataclass
 class ScanResult:
     page_reports: list[dict[str, Any]] = field(default_factory=list)
@@ -100,6 +121,19 @@ def _ocr_text_and_word_spans(
     """Run OCR and return recognized words with PDF-point coordinates."""
     if dpi < 72 or dpi > 600:
         raise OCRError("OCR DPI must be between 72 and 600")
+
+    available = ocr_languages()
+    if not available:
+        raise OCRError(
+            "OCR language data (tessdata) not found. Install Tesseract language data, "
+            "set TESSDATA_PREFIX, or use the packaged desktop build."
+        )
+    wanted = [part.strip() for part in language.split("+") if part.strip()]
+    missing = [name for name in wanted if name not in available]
+    if missing:
+        raise OCRError(
+            f"OCR language data missing: {', '.join(missing)}. Available: {', '.join(available)}"
+        )
 
     try:
         textpage = page.get_textpage_ocr(

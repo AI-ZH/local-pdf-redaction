@@ -41,6 +41,7 @@
     .rules{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:18px}
     .check{display:flex;gap:9px;align-items:flex-start;padding:11px 12px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.025);font-size:14px;cursor:pointer}
     .check input{accent-color:var(--green);margin-top:4px}.check small{display:block;color:var(--muted);font-size:12px}
+    .check small.bad{color:#fda4af}.check small.ok{color:#6ee7b7}
     .field{display:grid;gap:7px;margin-top:14px;font-weight:750;font-size:14px}
     input[type=text],select{width:100%;min-height:42px;border:1px solid var(--line);border-radius:12px;background:rgba(2,6,23,.55);color:var(--text);padding:0 12px;font-size:14px;outline:none}
     input[type=text]:focus,select:focus{border-color:rgba(52,211,153,.65);box-shadow:0 0 0 3px rgba(52,211,153,.12)}
@@ -124,7 +125,7 @@
       </label>
 
       <div class="ocr">
-        <label class="check"><input id="ocr" type="checkbox"><span>启用扫描件 OCR<small>图片型/扫描 PDF 可识别；需要 Tesseract 和对应语言包</small></span></label>
+        <label class="check"><input id="ocr" type="checkbox"><span>启用扫描件 OCR<small id="ocrHint">图片型/扫描 PDF 可识别；正在检查本机语言数据…</small></span></label>
         <div class="ocr-row">
           <select id="ocrLang">
             <option value="eng">English (eng)</option>
@@ -197,7 +198,7 @@
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const token = params.get('token') || '';
-const state = { file:null, jobId:null, hits:[], warnings:[] };
+const state = { file:null, jobId:null, hits:[], warnings:[], info:null };
 const labels = {email:'邮箱',phone_cn:'手机号',id_card_cn:'身份证',bank_card:'银行卡',ipv4:'IPv4',url_credentials:'URL',keyword:'关键词'};
 
 // Only the browser-fallback desktop mode needs an in-page quit button; the
@@ -218,6 +219,26 @@ if (params.get('mode') === 'browser') {
     window.close();
   });
 }
+
+async function loadInfo(){
+  try{
+    const info=await api('/api/info');
+    state.info=info;
+    const ocr=info.ocr||{};
+    const hint=$('ocrHint');
+    if(ocr.available){
+      const langs=(ocr.languages||[]).join('、');
+      hint.textContent=`图片型/扫描 PDF 可识别；本机可用语言数据：${langs}`;
+      hint.className='ok';
+    }else{
+      hint.textContent='当前环境未找到 OCR 语言数据，OCR 不可用；请使用桌面版或安装 Tesseract 语言包';
+      hint.className='bad';
+    }
+  }catch(err){
+    $('ocrHint').textContent='图片型/扫描 PDF 可识别';
+  }
+}
+loadInfo();
 
 function status(msg, type='') { const el=$('status'); el.textContent=msg; el.className='status '+type; }
 function progress(v) { const p=$('progress'); if(v===null){p.classList.remove('show');$('bar').style.width='0'}else{p.classList.add('show');$('bar').style.width=v+'%'} }

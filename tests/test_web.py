@@ -71,6 +71,9 @@ def test_info_reports_version_and_quit_capability(server) -> None:
     assert status == 200
     assert payload["canQuit"] is True
     assert payload["maxUploadBytes"] == MAX_UPLOAD_BYTES
+    assert "ocr" in payload
+    assert isinstance(payload["ocr"]["available"], bool)
+    assert isinstance(payload["ocr"]["languages"], list)
 
 
 def test_rejects_foreign_host_header(server) -> None:

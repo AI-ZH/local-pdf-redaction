@@ -20,6 +20,16 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Fetch Tesseract language data
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path packaging\tessdata | Out-Null
+          foreach ($lang in @("eng", "chi_sim", "chi_tra")) {
+            $url = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/$lang.traineddata"
+            Invoke-WebRequest -Uri $url -OutFile "packaging\tessdata\$lang.traineddata"
+          }
+          Get-ChildItem packaging\tessdata | Select-Object Name, Length
+
       - name: Build portable exe
         shell: pwsh
         run: ./scripts/build_windows.ps1

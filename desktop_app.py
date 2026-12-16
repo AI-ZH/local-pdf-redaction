@@ -8,6 +8,7 @@ working "quit" path in both modes so the packaged app can always be closed.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 import urllib.request
@@ -20,11 +21,53 @@ from local_pdf_redaction.web import start_server
 SMOKE_LOG = "smoke.txt"
 
 
+def _configure_bundled_ocr() -> str | None:
+    """Point Tesseract at the language data shipped inside the packaged app."""
+    existing = os.environ.get("TESSDATA_PREFIX")
+    if existing:
+        return existing
+    candidates: list[Path] = []
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle:
+        candidates.append(Path(bundle) / "tessdata")
+    candidates.append(Path(__file__).resolve().parent / "packaging" / "tessdata")
+    for candidate in candidates:
+        if (candidate / "eng.traineddata").is_file():
+            os.environ["TESSDATA_PREFIX"] = str(candidate)
+            return str(candidate)
+    return None
+
+
 def _run_browser(url: str, httpd) -> None:
     webbrowser.open(f"{url}&mode=browser")
     # Block until the UI asks the server to stop, so the process does not linger
     # invisibly after the user closes the tab.
     httpd.quit_event.wait()
+
+
+def _ocr_probe() -> str | None:
+    """OCR a generated image-only page and return an error string on mismatch."""
+    import pymupdf
+
+    from local_pdf_redaction.redactor import _ocr_text_and_word_spans
+
+    source = pymupdf.open()
+    scanned = pymupdf.open()
+    try:
+        page = source.new_page(width=420, height=120)
+        page.insert_text((24, 70), "Email: alice@example.com", fontsize=18)
+        pixmap = page.get_pixmap(dpi=150)
+        target = scanned.new_page(width=420, height=120)
+        target.insert_image(target.rect, pixmap=pixmap)
+        text, _spans = _ocr_text_and_word_spans(target, "eng", 200)
+    except Exception as exc:  # noqa: BLE001 - report any OCR failure verbatim
+        return f"OCR probe failed: {exc}"
+    finally:
+        scanned.close()
+        source.close()
+    if "alice@example.com" not in text.replace(" ", ""):
+        return f"OCR probe mismatch: {text!r}"
+    return None
 
 
 def _smoke_test(url: str, token: str) -> int:
@@ -45,6 +88,13 @@ def _smoke_test(url: str, token: str) -> int:
         problems.append(f"version mismatch: {info.get('version')} != {__version__}")
     if info and not info.get("canQuit"):
         problems.append("quit capability missing")
+    ocr = info.get("ocr") or {}
+    if getattr(sys, "frozen", False) and not ocr.get("available"):
+        problems.append("bundled OCR language data missing")
+    elif ocr.get("available"):
+        probe_error = _ocr_probe()
+        if probe_error:
+            problems.append(probe_error)
 
     result = {
         "ok": not problems,
@@ -64,6 +114,7 @@ def _smoke_test(url: str, token: str) -> int:
 
 
 def main() -> int:
+    _configure_bundled_ocr()
     try:
         import webview  # type: ignore
     except Exception:

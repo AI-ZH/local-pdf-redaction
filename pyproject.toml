@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "local-pdf-redaction"
-version = "0.3.3"
+version = "0.4.0"
 description = "PDF redaction that runs entirely on your machine: removes the underlying text layer, not just black boxes."
 readme = "README.md"
 requires-python = ">=3.10"

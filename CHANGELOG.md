@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- The Windows desktop build now ships the OCR language data (English, Simplified Chinese, Traditional Chinese), so scanned and image-only PDFs can be recognized and redacted without installing Tesseract separately.
+- `--smoke-test` now also checks that bundled OCR data is present and runs a real recognition probe, so a build without working OCR fails before release instead of shipping.
+- OCR errors are now explicit: when language data is missing or a requested language is not installed, the message names the missing data and the languages that are available.
+- `GET /api/info` now reports OCR availability (`ocr.available`, `ocr.languages`); the browser workbench shows the local OCR status next to the OCR option.
+- New tests cover OCR language discovery, missing-data errors, and a real recognition round-trip.
+
 ## 0.3.3
 
 - Relicensed the project from MIT to **GNU AGPL-3.0-or-later**, matching the AGPL-3.0/commercial dual licensing of PyMuPDF, MuPDF and MuPDF.js. Internal and personal use stays unrestricted; distributing modified builds or running a public hosted instance now requires publishing source.

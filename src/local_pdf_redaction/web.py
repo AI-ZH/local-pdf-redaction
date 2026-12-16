@@ -39,6 +39,7 @@ from .redactor import (
     _page_text_and_word_spans,
     _rects_for_span,
     apply_redactions_and_cleanup,
+    ocr_languages,
     save_document,
 )
 from .residual import ResidualReport, residual_summary
@@ -547,12 +548,17 @@ def make_handler(
                 if not self._authorized(query):
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "无效令牌"})
                     return
+                languages = ocr_languages()
                 self._send_json(
                     HTTPStatus.OK,
                     {
                         "version": __version__,
                         "canQuit": bool(capabilities.get("allow_quit")),
                         "maxUploadBytes": MAX_UPLOAD_BYTES,
+                        "ocr": {
+                            "available": bool(languages),
+                            "languages": languages,
+                        },
                     },
                 )
                 return

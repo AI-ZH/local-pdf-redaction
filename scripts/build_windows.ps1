@@ -31,6 +31,11 @@ if (Test-Path $Icon) {
     $PyInstallerArgs += @("--icon", $Icon)
 }
 
+$TessData = "packaging\tessdata"
+if (Test-Path $TessData) {
+    $PyInstallerArgs += @("--add-data", "$TessData;tessdata")
+}
+
 $PyInstallerArgs += "desktop_app.py"
 
 & ".\.venv-build\Scripts\pyinstaller.exe" @PyInstallerArgs

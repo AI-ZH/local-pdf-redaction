@@ -18,3 +18,6 @@ release-assets/
 *.spec
 .venv-build/
 smoke.txt
+
+# downloaded by CI, not committed
+packaging/tessdata/
