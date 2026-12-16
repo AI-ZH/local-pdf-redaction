@@ -210,6 +210,16 @@ def input_suffix(filename: str, kind: str) -> str:
     return ".jpg" if kind == "image" else ".pdf"
 
 
+def _token_matches(candidate: str, token: str) -> bool:
+    try:
+        return secrets.compare_digest(
+            candidate.encode("utf-8", errors="surrogatepass"),
+            token.encode("utf-8"),
+        )
+    except (TypeError, UnicodeError):
+        return False
+
+
 def _as_bool(value: str | None, default: bool = False) -> bool:
     if value is None:
         return default
@@ -479,6 +489,14 @@ class JobStore:
             if job_id in self._jobs:
                 self._jobs[job_id].update(values)
 
+    def delete(self, job_id: str) -> None:
+        """Forget a job and delete its files (used when analysis fails)."""
+
+        with self._lock:
+            job = self._jobs.pop(job_id, None)
+        if job:
+            shutil.rmtree(job["dir"], ignore_errors=True)
+
     def purge_expired(self, ttl: int = JOB_TTL_SECONDS) -> int:
         cutoff = time.time() - ttl
         removed = 0
@@ -542,7 +560,9 @@ def make_handler(
             query_token = ""
             if query is not None:
                 query_token = (query.get("token") or [""])[0]
-            return secrets.compare_digest(header, token) or secrets.compare_digest(query_token, token)
+            # compare_digest raises TypeError on non-ASCII str; compare bytes so
+            # malformed requests simply fail auth instead of dropping the socket.
+            return _token_matches(header, token) or _token_matches(query_token, token)
 
         def _send_json(self, status: int, payload: dict[str, Any]) -> None:
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -760,9 +780,7 @@ def make_handler(
                 )
             except Exception:
                 # Never keep a copy of a file we could not analyze.
-                created = jobs.get(job_id)
-                if created:
-                    shutil.rmtree(created["dir"], ignore_errors=True)
+                jobs.delete(job_id)
                 raise
 
             jobs.update(

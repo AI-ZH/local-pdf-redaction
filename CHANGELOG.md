@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.3
+
+- Fixed EXIF-rotated photos (e.g. phone JPEGs) coming out distorted or sideways: the image is now rendered upright at its real pixel size before OCR and redaction, and the output keeps the upright dimensions.
+- Fixed sensitive bookmarks silently surviving when a bookmark with children matched a rule: the subtree is removed with its parent and the outline tree is re-normalized; if rewriting the outline fails, the whole outline is cleared rather than leaving the sensitive title in place.
+- Fixed malformed non-ASCII access tokens dropping the connection with a stack trace; they now receive a normal 403 response.
+- Fixed failed `/api/analyze` requests leaving a dead job entry in the in-memory job store.
+- UI: switching from an image back to a PDF no longer leaves OCR auto-checked.
+- Docs: removed “image input” from the roadmap since it shipped in 0.5.0.
+
 ## 0.5.2
 
 - Fixed desktop downloads doing nothing: embedded pywebview windows do not handle `<a download>` clicks reliably. The desktop app now exposes a native Save-As bridge; “下载脱敏文件 / 下载 JSON 报告” open the system save dialog and copy the generated file to the chosen location, with the saved path shown in the UI. Browser mode keeps ordinary downloads.

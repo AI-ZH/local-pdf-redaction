@@ -259,7 +259,7 @@ PYTHONPATH=src python3 -m local_pdf_redaction --help
 - [ ] 更多国家/地区 PII 规则包
 - [ ] 可复用脱敏模板
 - [ ] 桌面拖拽界面
-- [ ] 支持 DOCX 和图片输入
+- [ ] 支持 DOCX 输入
 - [ ] 可选的本地大模型实体复核
 
 ## 参与贡献

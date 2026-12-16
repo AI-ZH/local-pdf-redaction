@@ -403,17 +403,36 @@ def open_image_as_pdf(path: Path) -> tuple[pymupdf.Document, tuple[int, int]]:
     """
 
     try:
-        pixel_map = pymupdf.Pixmap(str(path))
-        width, height = pixel_map.width, pixel_map.height
-        pixel_map = None  # release the decoded bitmap before building the page
-        with pymupdf.open(str(path)) as source:
-            rect = pymupdf.Rect(source[0].rect)
-        if rect.width <= 1 or rect.height <= 1:
-            rect = pymupdf.Rect(0, 0, width, height)
+        raw_map = pymupdf.Pixmap(str(path))
+        raw_width, raw_height = raw_map.width, raw_map.height
+        raw_map = None  # release the decoded bitmap before building the page
 
-        doc = pymupdf.open()
-        page = doc.new_page(width=rect.width, height=rect.height)
-        page.insert_image(rect, filename=str(path))
+        with pymupdf.open(str(path)) as source:
+            source_page = source[0]
+            rect = pymupdf.Rect(source_page.rect)
+            if rect.width <= 1 or rect.height <= 1:
+                rect = pymupdf.Rect(0, 0, raw_width, raw_height)
+
+            # MuPDF applies EXIF orientation when it opens an image as a
+            # document, but insert_image() takes the raw pixel grid. Rendering
+            # the source page at native resolution bakes the rotation into the
+            # pixels and gives the real upright pixel size (phone photos).
+            if (rect.width > rect.height) != (raw_width > raw_height):
+                target_width, target_height = raw_height, raw_width
+            else:
+                target_width, target_height = raw_width, raw_height
+            pixmap = source_page.get_pixmap(
+                matrix=pymupdf.Matrix(
+                    target_width / rect.width,
+                    target_height / rect.height,
+                ),
+                alpha=False,
+            )
+
+            doc = pymupdf.open()
+            page = doc.new_page(width=rect.width, height=rect.height)
+            page.insert_image(rect, pixmap=pixmap)
+            width, height = pixmap.width, pixmap.height
     except PDFRedactorError:
         raise
     except Exception as exc:

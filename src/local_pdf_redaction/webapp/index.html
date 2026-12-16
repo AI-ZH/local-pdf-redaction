@@ -200,7 +200,7 @@
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const token = params.get('token') || '';
-const state = { file:null, kind:null, jobId:null, hits:[], warnings:[], info:null };
+const state = { file:null, kind:null, jobId:null, hits:[], warnings:[], info:null, ocrAuto:false };
 const labels = {email:'邮箱',phone_cn:'手机号',id_card_cn:'身份证',bank_card:'银行卡',ipv4:'IPv4',url_credentials:'URL',keyword:'关键词'};
 
 // Only the browser-fallback desktop mode needs an in-page quit button; the
@@ -278,9 +278,10 @@ function setFile(file){
   $('fname').textContent=file.name; $('fsize').textContent=fmt(file.size); $('fileMeta').classList.add('show');
   $('analyze').disabled=false; $('review').classList.remove('show'); $('result').classList.remove('show');
   if(kind==='image'){
-    $('ocr').checked=true;
+    $('ocr').checked=true; state.ocrAuto=true;
     status('图片已就绪：将自动 OCR 识别，点击“开始识别”。');
   }else{
+    if(state.ocrAuto){ $('ocr').checked=false; state.ocrAuto=false; }
     status('PDF 已就绪，点击“开始识别”。');
   }
 }

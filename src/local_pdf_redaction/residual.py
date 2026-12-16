@@ -67,6 +67,21 @@ def _purge_attachments(doc: pymupdf.Document, report: ResidualReport) -> None:
             continue
 
 
+def _normalize_toc_levels(entries: list[list[Any]]) -> list[list[Any]]:
+    """Keep the bookmark tree valid after parent entries were removed."""
+
+    normalized: list[list[Any]] = []
+    previous = 0
+    for level, title, page in entries:
+        if previous == 0:
+            level = 1
+        else:
+            level = max(1, min(level, previous + 1))
+        normalized.append([level, title, page])
+        previous = level
+    return normalized
+
+
 def _purge_outline(
     doc: pymupdf.Document, rules: Iterable[str], keywords: Iterable[str] | None, report: ResidualReport
 ) -> None:
@@ -77,16 +92,34 @@ def _purge_outline(
     if not toc:
         return
 
-    kept = [entry for entry in toc if not _is_sensitive(str(entry[1]), rules, keywords)]
-    removed = len(toc) - len(kept)
+    kept: list[list[Any]] = []
+    removed = 0
+    skip_children_of: int | None = None
+    for level, title, page in toc:
+        if skip_children_of is not None:
+            if level > skip_children_of:
+                # Descendants of a removed bookmark cannot stay parentless.
+                removed += 1
+                continue
+            skip_children_of = None
+        if _is_sensitive(str(title), rules, keywords):
+            removed += 1
+            skip_children_of = level
+            continue
+        kept.append([level, title, page])
     if not removed:
         return
 
     try:
-        doc.set_toc(kept)
+        doc.set_toc(_normalize_toc_levels(kept))
         report.outline_entries_removed = removed
     except Exception:
-        return
+        # Never leave a sensitive bookmark behind if reshaping the tree fails.
+        try:
+            doc.set_toc([])
+            report.outline_entries_removed = len(toc)
+        except Exception:
+            pass
 
 
 def _purge_annotations(

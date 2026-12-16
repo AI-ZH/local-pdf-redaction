@@ -262,7 +262,7 @@ PYTHONPATH=src python3 -m local_pdf_redaction --help
 - [ ] More regional PII rule packs
 - [ ] Reusable redaction templates
 - [ ] Desktop drag-and-drop UI
-- [ ] DOCX and image input support
+- [ ] DOCX input support
 - [ ] Optional local LLM-assisted named-entity review
 
 ## Contributing

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "local-pdf-redaction"
-version = "0.5.2"
+version = "0.5.3"
 description = "Local PDF and image redaction: removes PDF text layers and burns redactions into scanned/image pixels, entirely on your machine."
 readme = "README.md"
 requires-python = ">=3.10"

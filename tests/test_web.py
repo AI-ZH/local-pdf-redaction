@@ -260,3 +260,38 @@ def test_image_analyze_reports_missing_language_data(server, monkeypatch) -> Non
     )
     assert status == 422
     assert "tessdata" in json.loads(raw)["error"]
+
+
+def test_non_ascii_token_is_rejected_not_dropped(server) -> None:
+    connection = http.client.HTTPConnection("127.0.0.1", int(server["base"].rsplit(":", 1)[1]), timeout=10)
+    try:
+        connection.request(
+            "GET",
+            "/api/info",
+            headers={"X-LPR-Token": "tökén".encode("utf-8").decode("latin-1")},
+        )
+        response = connection.getresponse()
+        assert response.status == 403
+        response.read()
+    finally:
+        connection.close()
+
+    status, _, _ = _request(server["base"], "/api/info?token=%C3%A9")
+    assert status == 403
+
+
+def test_failed_analyze_leaves_no_job_behind(server) -> None:
+    body, content_type = encode_multipart(
+        {},
+        {"file": ("broken.png", b"not-an-image", "image/png")},
+    )
+    status, raw, _ = _request(
+        server["base"],
+        "/api/analyze",
+        data=body,
+        headers={"Content-Type": content_type, "X-LPR-Token": server["token"]},
+    )
+    assert status == 400
+    store = server["httpd"].job_store
+    assert store._jobs == {}
+    assert list(store.root.iterdir()) == []

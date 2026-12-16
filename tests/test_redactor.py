@@ -214,3 +214,31 @@ def test_adjacent_line_hits_are_not_merged_into_one_box():
     assert len(rects) >= 2
     # A single text line at 11pt is ~11pt tall; a union of both lines is >20pt.
     assert all(rect.height < 20 for rect in rects), [tuple(r) for r in rects]
+
+
+def test_exif_rotated_jpeg_keeps_upright_pixel_size(tmp_path) -> None:
+    import pytest
+
+    pytest.importorskip("PIL")
+    from PIL import Image
+
+    from local_pdf_redaction.redactor import open_input, redact_pdf
+
+    # Raw 300x150 pixels tagged orientation=6 (phone portrait photo).
+    image = Image.new("RGB", (300, 150), "white")
+    exif = image.getexif()
+    exif[274] = 6
+    source = tmp_path / "phone.jpg"
+    image.save(source, exif=exif)
+
+    opened = open_input(source)
+    try:
+        assert opened.pixel_size == (150, 300)
+        assert opened.doc[0].rect.height > opened.doc[0].rect.width
+    finally:
+        opened.doc.close()
+
+    output = tmp_path / "phone.redacted.jpg"
+    redact_pdf(source, output, ["email"])
+    with Image.open(output) as result:
+        assert result.size == (150, 300)

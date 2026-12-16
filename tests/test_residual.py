@@ -61,3 +61,20 @@ def test_purge_can_keep_attachments(document) -> None:
     report = purge_residual_content(doc, DEFAULT_RULES, None, strip_attachments=False)
     assert report.attachments_removed == 0
     assert doc.embfile_names() == ["secret.txt"]
+
+def test_purge_outline_removes_nested_sensitive_parent(tmp_path) -> None:
+    doc = pymupdf.open()
+    for _ in range(3):
+        doc.new_page()
+    doc.set_toc([[1, "Secret 13800138056", 1], [2, "Child", 2], [1, "Public", 3]])
+    path = tmp_path / "nested-toc.pdf"
+    doc.save(path)
+    doc.close()
+
+    doc = pymupdf.open(path)
+    report = purge_residual_content(doc, DEFAULT_RULES, None)
+    assert report.outline_entries_removed == 2
+    assert [entry[1] for entry in doc.get_toc()] == ["Public"]
+    doc.save(tmp_path / "nested-toc-out.pdf", garbage=4, deflate=True, clean=True)
+    doc.close()
+    assert b"13800138056" not in (tmp_path / "nested-toc-out.pdf").read_bytes()
