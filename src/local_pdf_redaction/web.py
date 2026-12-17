@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 import pymupdf
 
 from . import __version__
-from .patterns import ALL_RULES, DEFAULT_RULES, detect_matches, mask_value
+from .patterns import ALL_RULES, DEFAULT_RULES, KEYWORD, detect_matches, mask_value
 from .redactor import (
     IMAGE_INPUT_EXTENSIONS,
     IMAGE_MIME_TYPES,
@@ -280,15 +280,16 @@ def analyze_pdf_bytes(
                 if masked not in bucket and len(bucket) < 3:
                     bucket.append(masked)
 
-                hits.append(
-                    {
-                        "id": f"p{page_index + 1}-{match_index}-{match.rule}-{uuid.uuid4().hex[:8]}",
-                        "page": page_index + 1,
-                        "rule": match.rule,
-                        "masked": masked,
-                        "rects": [[r.x0, r.y0, r.x1, r.y1] for r in rects],
-                    }
-                )
+                hit = {
+                    "id": f"p{page_index + 1}-{match_index}-{match.rule}-{uuid.uuid4().hex[:8]}",
+                    "page": page_index + 1,
+                    "rule": match.rule,
+                    "masked": masked,
+                    "rects": [[r.x0, r.y0, r.x1, r.y1] for r in rects],
+                }
+                if match.rule == KEYWORD and match.keyword:
+                    hit["keyword"] = match.keyword
+                hits.append(hit)
 
             page_reports.append(
                 {

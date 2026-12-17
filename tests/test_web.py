@@ -89,6 +89,12 @@ def test_analyze_and_apply_redacts_everywhere(server) -> None:
     assert status == 200
     assert len(analysis["hits"]) >= 5
     assert analysis["pageCount"] == 1
+    keyword_hits = [hit for hit in analysis["hits"] if hit["rule"] == "keyword"]
+    assert keyword_hits
+    assert all(hit["keyword"] == "PROJECT-SECRET-ALPHA" for hit in keyword_hits)
+    # The local UI can name the keyword, while the UI payload stays masked
+    # and exported reports never include the raw keyword value.
+    assert all(hit["masked"] == "***" for hit in keyword_hits)
 
     payload = json.dumps(
         {"jobId": analysis["jobId"], "selectedIds": [hit["id"] for hit in analysis["hits"]]}

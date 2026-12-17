@@ -66,6 +66,15 @@ def test_keyword_matching_is_case_insensitive() -> None:
     matches = detect_matches("项目代号 project-secret-alpha 已记录", [], ["PROJECT-SECRET-ALPHA"])
     assert len(matches) == 1
     assert matches[0].rule == "keyword"
+    assert matches[0].keyword == "PROJECT-SECRET-ALPHA"
+
+
+def test_each_keyword_hit_keeps_its_configured_keyword() -> None:
+    matches = detect_matches("Alpha 姓名：吴子豪 结束", [], ["alpha", "吴子豪"])
+    assert [(m.value, m.keyword) for m in matches] == [
+        ("Alpha", "alpha"),
+        ("吴子豪", "吴子豪"),
+    ]
 
 
 @pytest.mark.parametrize("rule", [*ALL_RULES])

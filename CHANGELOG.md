@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- Browser workbench and desktop Sidecar now label each keyword hit with the specific keyword that matched (for example 「姓名」 instead of a generic keyword placeholder), so multiple custom keywords can be distinguished in the confirmation list. Rule-based hits remain masked, and exported JSON reports still exclude raw keyword values.
+- Desktop Sidecar escapes hit-list fields before rendering and exposes the configured keyword only in the local analysis response used by the UI.
+
 ## 0.8.0
 
 - Browser workbench (`docs/studio.html`) now runs OCR entirely in the browser with self-hosted Tesseract.js/WASM (`docs/vendor/tesseract/`: English + Simplified Chinese language data, no CDN or upload).

@@ -166,7 +166,7 @@
 
   <section class="panel review" id="review">
     <div class="head">
-      <div><h2>2. 确认命中项</h2><p class="sub" style="margin:0">取消误报后执行脱敏；不选任何内容时，PDF 仅清理元数据，图片则重新编码并去除 EXIF。</p></div>
+      <div><h2>2. 确认命中项</h2><p class="sub" style="margin:0">取消误报后执行脱敏；不选任何内容时，PDF 仅清理元数据，图片则重新编码并去除 EXIF。关键词命中会显示您填写的词，其他规则只显示掩码。</p></div>
       <div class="chips" id="chips"></div>
     </div>
     <div class="groups" id="groups"></div>
@@ -326,6 +326,10 @@ $('analyze').addEventListener('click', async ()=>{
   finally{ $('analyze').disabled=false; setTimeout(()=>progress(null),500); }
 });
 
+function esc(value){
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+
 function render(data){
   $('review').classList.add('show');
   const pages=new Set(data.hits.map(h=>h.page)).size;
@@ -343,7 +347,8 @@ function render(data){
     g.innerHTML=`<h3>第 ${page} 页 · ${hits.length} 项</h3>`;
     hits.forEach(h=>{
       const label=document.createElement('label'); label.className='hit';
-      label.innerHTML=`<input type="checkbox" checked data-id="${h.id}"><span class="page">P${h.page}</span><span class="badge ${h.rule}">${labels[h.rule]||h.rule}</span><code class="masked">${h.masked}</code>`;
+      const display = h.rule === 'keyword' && h.keyword ? `「${h.keyword}」` : h.masked;
+      label.innerHTML=`<input type="checkbox" checked data-id="${esc(h.id)}"><span class="page">P${esc(h.page)}</span><span class="badge ${esc(h.rule)}">${esc(labels[h.rule]||h.rule)}</span><code class="masked">${esc(display)}</code>`;
       label.querySelector('input').addEventListener('change',updateCount);
       g.appendChild(label);
     });

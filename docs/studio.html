@@ -308,7 +308,7 @@
       <div class="review-head">
         <div>
           <h2 id="review-title">2. 确认要删除的内容</h2>
-          <p class="sub" style="margin-bottom:0">默认全选；可取消误报项。列表只显示掩码，不展示完整敏感值。</p>
+          <p class="sub" style="margin-bottom:0">默认全选；可取消误报项。关键词命中显示您填写的词，其他规则只显示掩码，不展示完整敏感值。</p>
         </div>
         <div class="summary" id="summary"></div>
       </div>
@@ -495,6 +495,11 @@
       return "***";
     }
 
+    function displayValue(match) {
+      if (match.rule === "keyword" && match.keyword) return `「${match.keyword}」`;
+      return maskValue(match.rule, match.value);
+    }
+
     function escapeRegExp(value) {
       return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     }
@@ -532,7 +537,7 @@
         while ((found = re.exec(text)) !== null) {
           candidates.push({
             rule: "keyword", start: found.index, end: found.index + found[0].length,
-            value: found[0], priority: RULE_META.keyword.priority
+            value: found[0], priority: RULE_META.keyword.priority, keyword
           });
           if (found.index === re.lastIndex) re.lastIndex += 1;
         }
@@ -911,7 +916,7 @@
           for (const match of matches) {
             const rects = rectsForMatch(chars, match.start, match.end);
             if (!rects.length) continue;
-            const masked = maskValue(match.rule, match.value);
+            const masked = displayValue(match);
             const key = `${match.rule}|${masked}`;
             if (!rectsByKey.has(key)) rectsByKey.set(key, []);
             rectsByKey.get(key).push(...rects);
@@ -965,7 +970,7 @@
                 for (const match of ocrMatches) {
                   const rectsPx = rectsForMatch(ocr.chars, match.start, match.end, 5);
                   if (!rectsPx.length) continue;
-                  const masked = maskValue(match.rule, match.value);
+                  const masked = displayValue(match);
                   const key = `${match.rule}|${masked}`;
                   const rects = rectsPx.map((r) => mapOcrRectToPage(r, scale, pixW, pixH));
                   const existing = rectsByKey.get(key) || [];
@@ -1067,7 +1072,7 @@
             page: 1,
             pageLabel: "图片",
             rule: match.rule,
-            masked: maskValue(match.rule, match.value),
+            masked: displayValue(match),
             rects,
             selected: true,
             source: "ocr"

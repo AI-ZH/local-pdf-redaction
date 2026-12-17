@@ -45,6 +45,7 @@ class Match:
     end: int
     value: str
     priority: int
+    keyword: str | None = None
 
 
 def _digits(value: str) -> str:
@@ -176,7 +177,14 @@ def detect_matches(
         pattern = re.escape(keyword)
         for found in re.finditer(pattern, text, flags=re.IGNORECASE):
             candidates.append(
-                Match(KEYWORD, found.start(), found.end(), found.group(0), 100)
+                Match(
+                    KEYWORD,
+                    found.start(),
+                    found.end(),
+                    found.group(0),
+                    100,
+                    keyword=keyword,
+                )
             )
 
     candidates.sort(key=lambda m: (m.start, -(m.end - m.start), -m.priority, m.rule))
