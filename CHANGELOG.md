@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- CLI batch processing: pass a directory as the input (`pdf-redact inbox/ -o out/`) to redact every PDF and supported image in it. Outputs keep the relative layout and use `<stem>.redacted.<ext>`.
+  - `--recursive` walks subdirectories; hidden files/folders and unsupported files are ignored.
+  - Existing outputs are skipped unless `--force`; a failing file (encrypted, broken, OCR error) does not stop the rest and yields exit code 1 with a succeeded/skipped/failed summary.
+  - `--report DIR` writes one `<stem>.redaction-report.json` per input; `--dry-run` scans a folder without `-o`.
+- New message keys translated for all 7 locales; README (zh/en) batch usage and roadmap updated.
+
 ## 0.6.0
 
 - CLI: `--ocr-lang` now defaults to an automatic choice based on installed language data (`eng+chi_sim` when both exist, then `eng` / `chi_sim` / `chi_tra` / first available), so Chinese screenshots work without extra flags. An OCR zero-hit hint suggests language/DPI options.

@@ -50,5 +50,14 @@
   "err_image_output_format": "Image output must use .png or .jpg/.jpeg (or .pdf); got: {suffix}",
   "msg_image_saved": "Redacted image saved to: {path}",
   "msg_ocr_language": "Idioma de OCR: {language} (seleccionado automáticamente con los datos de idioma instalados; use --ocr-lang para cambiarlo)",
-  "msg_no_hits_ocr_hint": "Si la imagen o el escaneo contiene texto en otro idioma, pruebe --ocr-lang eng+chi_sim o --ocr-lang chi_sim y aumente --ocr-dpi."
+  "msg_no_hits_ocr_hint": "Si la imagen o el escaneo contiene texto en otro idioma, pruebe --ocr-lang eng+chi_sim o --ocr-lang chi_sim y aumente --ocr-dpi.",
+  "arg_recursive": "Procesar subdirectorios de forma recursiva cuando la entrada es una carpeta.",
+  "err_batch_output_dir": "Con entrada de carpeta, -o debe ser un directorio de salida, no un archivo existente.",
+  "msg_batch_header": "Procesamiento por lotes de {count} archivo(s), directorio de salida: {path}",
+  "msg_batch_item": "[{index}/{total}] {name}: {count} coincidencia(s)",
+  "msg_batch_saved": "guardado: {path}",
+  "msg_batch_skipped": "[omitido] {name} ya existe (use --force para sobrescribir)",
+  "msg_batch_failed": "[error] {name}: {error}",
+  "msg_batch_summary": "Lote finalizado: {ok} con éxito, {skipped} omitidos, {failed} con error.",
+  "msg_batch_empty": "No se encontraron archivos PDF o de imagen compatibles en el directorio."
 }

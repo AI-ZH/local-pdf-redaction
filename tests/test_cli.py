@@ -151,3 +151,89 @@ def test_auto_ocr_language_and_zero_hit_hint_are_reported(sample, monkeypatch) -
     assert code == 0
     assert "OCR language: eng" in out
     assert "--ocr-lang" in out
+
+
+def _make_batch_dir(tmp_path: Path) -> Path:
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    make_sample_pdf(inbox / "a.pdf")
+    make_sample_pdf(inbox / "b.pdf")
+    (inbox / "notes.txt").write_text("ignored", encoding="utf-8")
+    nested = inbox / "sub"
+    nested.mkdir()
+    make_sample_pdf(nested / "c.pdf")
+    return inbox
+
+
+def test_batch_directory_processes_pdfs(tmp_path) -> None:
+    inbox = _make_batch_dir(tmp_path)
+    outdir = tmp_path / "out"
+    report_dir = tmp_path / "reports"
+    code, out, _ = run_cli(
+        [str(inbox), "-o", str(outdir), "--lang", "en", "--report", str(report_dir)]
+    )
+    assert code == 0
+    assert (outdir / "a.redacted.pdf").exists()
+    assert (outdir / "b.redacted.pdf").exists()
+    assert not (outdir / "c.redacted.pdf").exists()  # not recursive
+    assert "Batch finished: 2 succeeded, 0 skipped, 0 failed." in out
+    assert (report_dir / "a.redaction-report.json").exists()
+
+    code, _, _ = run_cli([str(inbox), "-o", str(outdir), "--lang", "en", "--recursive"])
+    assert code == 0
+    assert (outdir / "sub" / "c.redacted.pdf").exists()
+
+
+def test_batch_dry_run_needs_no_output(tmp_path) -> None:
+    inbox = _make_batch_dir(tmp_path)
+    code, out, _ = run_cli([str(inbox), "--dry-run", "--lang", "en"])
+    assert code == 0
+    assert "Batch processing 2 file(s)" in out
+    assert "2 succeeded" in out
+
+
+def test_batch_skips_existing_without_force(tmp_path) -> None:
+    inbox = _make_batch_dir(tmp_path)
+    outdir = tmp_path / "out"
+    run_cli([str(inbox), "-o", str(outdir), "--lang", "en"])
+    code, out, _ = run_cli([str(inbox), "-o", str(outdir), "--lang", "en"])
+    assert code == 0
+    assert "2 skipped" in out
+    assert "[skipped] a.pdf" in out
+
+
+def test_batch_empty_directory_returns_two(tmp_path) -> None:
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    (empty / "readme.txt").write_text("x", encoding="utf-8")
+    code, _, err = run_cli([str(empty), "--dry-run", "--lang", "en"])
+    assert code == 2
+    assert "No supported PDF" in err
+
+
+def test_batch_continues_after_failure_and_reports_exit_code(tmp_path) -> None:
+    inbox = tmp_path / "mixed"
+    inbox.mkdir()
+    make_sample_pdf(inbox / "good.pdf")
+    locked = inbox / "locked.pdf"
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 72), "alice@example.com", fontsize=11)
+    doc.save(locked, encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="pw", owner_pw="pw")
+    doc.close()
+
+    outdir = tmp_path / "out"
+    code, out, err = run_cli([str(inbox), "-o", str(outdir), "--lang", "en"])
+    assert code == 1
+    assert (outdir / "good.redacted.pdf").exists()
+    assert not (outdir / "locked.redacted.pdf").exists()
+    assert "[failed] locked.pdf" in err
+    assert "1 succeeded, 0 skipped, 1 failed" in out
+
+
+def test_batch_rejects_file_as_output_dir(tmp_path) -> None:
+    inbox = _make_batch_dir(tmp_path)
+    target = tmp_path / "existing.pdf"
+    target.write_bytes(b"%PDF-1.4")
+    code, _, err = run_cli([str(inbox), "-o", str(target), "--lang", "en"])
+    assert code == 2
+    assert "output directory" in err

@@ -50,5 +50,14 @@
   "err_image_output_format": "Image output must use .png or .jpg/.jpeg (or .pdf); got: {suffix}",
   "msg_image_saved": "Redacted image saved to: {path}",
   "msg_ocr_language": "Язык OCR: {language} (выбран автоматически по установленным языковым данным; укажите --ocr-lang, чтобы изменить)",
-  "msg_no_hits_ocr_hint": "Если изображение или скан содержит текст на другом языке, попробуйте --ocr-lang eng+chi_sim или --ocr-lang chi_sim и увеличьте --ocr-dpi."
+  "msg_no_hits_ocr_hint": "Если изображение или скан содержит текст на другом языке, попробуйте --ocr-lang eng+chi_sim или --ocr-lang chi_sim и увеличьте --ocr-dpi.",
+  "arg_recursive": "Рекурсивно обрабатывать подкаталоги, если вход — каталог.",
+  "err_batch_output_dir": "Для входного каталога -o должен быть каталогом вывода, а не существующим файлом.",
+  "msg_batch_header": "Пакетная обработка {count} файл(ов), каталог вывода: {path}",
+  "msg_batch_item": "[{index}/{total}] {name}: {count} совпадений",
+  "msg_batch_saved": "сохранено: {path}",
+  "msg_batch_skipped": "[пропущено] {name} уже существует (используйте --force для перезаписи)",
+  "msg_batch_failed": "[ошибка] {name}: {error}",
+  "msg_batch_summary": "Пакет завершён: успешно {ok}, пропущено {skipped}, с ошибками {failed}.",
+  "msg_batch_empty": "В каталоге нет поддерживаемых PDF- или графических файлов."
 }

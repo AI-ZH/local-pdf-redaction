@@ -50,5 +50,14 @@
   "err_image_output_format": "Image output must use .png or .jpg/.jpeg (or .pdf); got: {suffix}",
   "msg_image_saved": "Redacted image saved to: {path}",
   "msg_ocr_language": "Idioma do OCR: {language} (selecionado automaticamente pelos dados de idioma instalados; use --ocr-lang para alterar)",
-  "msg_no_hits_ocr_hint": "Se a imagem ou a digitalização contiver texto em outro idioma, tente --ocr-lang eng+chi_sim ou --ocr-lang chi_sim e aumente --ocr-dpi."
+  "msg_no_hits_ocr_hint": "Se a imagem ou a digitalização contiver texto em outro idioma, tente --ocr-lang eng+chi_sim ou --ocr-lang chi_sim e aumente --ocr-dpi.",
+  "arg_recursive": "Processar subpastas recursivamente quando a entrada é uma pasta.",
+  "err_batch_output_dir": "Para entrada de pasta, -o deve ser uma pasta de saída, não um arquivo existente.",
+  "msg_batch_header": "Processamento em lote de {count} arquivo(s), pasta de saída: {path}",
+  "msg_batch_item": "[{index}/{total}] {name}: {count} correspondência(s)",
+  "msg_batch_saved": "salvo: {path}",
+  "msg_batch_skipped": "[ignorado] {name} já existe (use --force para sobrescrever)",
+  "msg_batch_failed": "[falha] {name}: {error}",
+  "msg_batch_summary": "Lote concluído: {ok} com sucesso, {skipped} ignorados, {failed} com falha.",
+  "msg_batch_empty": "Nenhum arquivo PDF ou imagem suportado encontrado na pasta."
 }

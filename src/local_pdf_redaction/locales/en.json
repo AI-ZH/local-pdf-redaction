@@ -50,5 +50,14 @@
   "msg_residual_cleanup": "Also cleaned outside the page text: {attachments} attachment(s), {outline} bookmark(s), {annotations} annotation(s), {links} link(s), {forms} form field(s).",
   "msg_attachments_kept": "{count} embedded attachment(s) kept as requested; review them manually before sharing.",
   "msg_ocr_language": "OCR language: {language} (auto-selected from installed language data; pass --ocr-lang to override)",
-  "msg_no_hits_ocr_hint": "If the image or scan contains non-English text, try --ocr-lang eng+chi_sim or --ocr-lang chi_sim, and raise --ocr-dpi."
+  "msg_no_hits_ocr_hint": "If the image or scan contains non-English text, try --ocr-lang eng+chi_sim or --ocr-lang chi_sim, and raise --ocr-dpi.",
+  "arg_recursive": "Recurse into subdirectories when the input is a directory.",
+  "err_batch_output_dir": "For directory input, -o must be an output directory, not an existing file.",
+  "msg_batch_header": "Batch processing {count} file(s), output directory: {path}",
+  "msg_batch_item": "[{index}/{total}] {name}: {count} hit(s)",
+  "msg_batch_saved": "saved: {path}",
+  "msg_batch_skipped": "[skipped] {name} already exists (use --force to overwrite)",
+  "msg_batch_failed": "[failed] {name}: {error}",
+  "msg_batch_summary": "Batch finished: {ok} succeeded, {skipped} skipped, {failed} failed.",
+  "msg_batch_empty": "No supported PDF or image files found in the directory."
 }

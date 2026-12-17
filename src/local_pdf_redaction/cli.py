@@ -11,10 +11,12 @@ from . import __version__
 from .i18n import SUPPORTED_LANGUAGES, Translator, detect_language_from_argv
 from .patterns import ALL_RULES, parse_rules
 from .redactor import (
+    IMAGE_INPUT_EXTENSIONS,
     IMAGE_OUTPUT_EXTENSIONS,
     EncryptedPDFError,
     OCRError,
     PDFRedactorError,
+    image_output_extension,
     is_image_path,
     ocr_languages,
     redact_pdf,
@@ -122,6 +124,11 @@ def _build_parser(translator: Translator) -> argparse.ArgumentParser:
         help=translator.get("arg_dry_run"),
     )
     parser.add_argument(
+        "--recursive",
+        action="store_true",
+        help=translator.get("arg_recursive"),
+    )
+    parser.add_argument(
         "--keep-attachments",
         action="store_true",
         help=translator.get("arg_keep_attachments"),
@@ -168,6 +175,173 @@ def _print_warnings(
             print(f"[!] {warning}")
 
 
+BATCH_EXTENSIONS = {".pdf", *IMAGE_INPUT_EXTENSIONS}
+
+
+def _collect_batch_files(root: Path, recursive: bool) -> list[Path]:
+    iterator = root.rglob("*") if recursive else root.iterdir()
+    files: list[Path] = []
+    for candidate in iterator:
+        if not candidate.is_file():
+            continue
+        relative = candidate.relative_to(root)
+        if any(part.startswith(".") for part in relative.parts):
+            continue
+        if candidate.suffix.lower() not in BATCH_EXTENSIONS:
+            continue
+        files.append(candidate)
+    files.sort(key=lambda item: item.relative_to(root).as_posix().lower())
+    return files
+
+
+def _run_batch(
+    args,
+    root: Path,
+    rules: list[str],
+    keywords: list[str],
+    translator: Translator,
+) -> int:
+    """Redact every supported PDF/image in a directory, continuing on errors."""
+
+    files = _collect_batch_files(root, bool(args.recursive))
+    if not files:
+        print(translator.get("msg_batch_empty"), file=sys.stderr)
+        return 2
+
+    output_dir: Path | None = None
+    if not args.dry_run:
+        if not args.output:
+            print(translator.get("err_output_required"), file=sys.stderr)
+            return 2
+        output_dir = Path(args.output).expanduser().resolve()
+        if output_dir.exists() and not output_dir.is_dir():
+            print(translator.get("err_batch_output_dir"), file=sys.stderr)
+            return 2
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+    report_dir: Path | None = None
+    if args.report:
+        report_dir = Path(args.report).expanduser().resolve()
+        if report_dir.exists() and not report_dir.is_dir():
+            print(translator.get("err_batch_output_dir"), file=sys.stderr)
+            return 2
+        report_dir.mkdir(parents=True, exist_ok=True)
+
+    ocr_language = args.ocr_lang or _default_ocr_language()
+    any_image = any(is_image_path(path) for path in files)
+    if args.ocr_lang is None and (any_image or args.ocr or args.ocr_all_pages):
+        print(translator.get("msg_ocr_language", language=ocr_language))
+
+    print(
+        translator.get(
+            "msg_batch_header",
+            count=len(files),
+            path=str(output_dir) if output_dir else "-",
+        )
+    )
+
+    ocr_options = {
+        "ocr": args.ocr,
+        "ocr_language": ocr_language,
+        "ocr_dpi": args.ocr_dpi,
+        "ocr_all_pages": args.ocr_all_pages,
+    }
+    succeeded = skipped = failed = 0
+
+    for index, path in enumerate(files, 1):
+        relative = path.relative_to(root)
+        name = relative.as_posix()
+        output_path: Path | None = None
+        if not args.dry_run:
+            assert output_dir is not None
+            if is_image_path(path):
+                extension = image_output_extension(path.suffix.lower())
+            else:
+                extension = ".pdf"
+            output_name = f"{path.stem}.redacted{extension}"
+            output_path = output_dir / relative.with_name(output_name)
+            if output_path.exists() and not args.force:
+                print(translator.get("msg_batch_skipped", name=name))
+                skipped += 1
+                continue
+
+        try:
+            if args.dry_run:
+                report = scan_pdf(
+                    path,
+                    rules,
+                    keywords,
+                    translator.language,
+                    **ocr_options,
+                )
+            else:
+                assert output_path is not None
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                report = redact_pdf(
+                    path,
+                    output_path,
+                    rules,
+                    keywords,
+                    translator.language,
+                    strip_attachments=not args.keep_attachments,
+                    **ocr_options,
+                )
+        except EncryptedPDFError:
+            print(
+                translator.get(
+                    "msg_batch_failed", name=name, error=translator.get("err_encrypted")
+                ),
+                file=sys.stderr,
+            )
+            failed += 1
+            continue
+        except OCRError as exc:
+            print(
+                translator.get(
+                    "msg_batch_failed",
+                    name=name,
+                    error=translator.get("err_ocr_failed", error=str(exc)),
+                ),
+                file=sys.stderr,
+            )
+            failed += 1
+            continue
+        except PDFRedactorError as exc:
+            print(
+                translator.get("msg_batch_failed", name=name, error=str(exc)),
+                file=sys.stderr,
+            )
+            failed += 1
+            continue
+
+        succeeded += 1
+        print(
+            translator.get(
+                "msg_batch_item",
+                index=index,
+                total=len(files),
+                name=name,
+                count=report["total_hits"],
+            )
+        )
+        if output_path is not None:
+            print("  " + translator.get("msg_batch_saved", path=output_path))
+        if report_dir is not None:
+            report_path = report_dir / relative.parent / f"{path.stem}.redaction-report.json"
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            write_report(report, report_path)
+
+    print(
+        translator.get(
+            "msg_batch_summary",
+            ok=succeeded,
+            skipped=skipped,
+            failed=failed,
+        )
+    )
+    return 0 if failed == 0 else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     language = detect_language_from_argv(list(argv) if argv is not None else None)
     translator = Translator(language)
@@ -192,10 +366,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not input_path.exists():
         print(translator.get("err_input_not_found", path=input_path), file=sys.stderr)
         return 2
-    if input_path.is_dir():
-        print(translator.get("err_input_is_directory", path=input_path), file=sys.stderr)
-        return 2
-
     rules = parse_rules(args.rules)
 
     unknown_rules = sorted(set(rules) - set(ALL_RULES))
@@ -211,6 +381,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except PDFRedactorError as exc:
         print(str(exc), file=sys.stderr)
         return 2
+
+    if input_path.is_dir():
+        return _run_batch(args, input_path, rules, keywords, translator)
 
     output_path: Path | None = None
     if not args.dry_run:

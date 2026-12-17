@@ -180,6 +180,14 @@ pdf-redact screenshot.png \
 
 （该示例无需写 `--ocr-lang`：本机同时装有中英文语言数据时会自动使用 `eng+chi_sim`。）
 
+批量处理整个文件夹（支持 PDF 与图片；输出 `<原名>.redacted.<扩展名>`）：
+
+```bash
+pdf-redact inbox/ -o out/ --recursive --report reports/
+```
+
+目录中已存在的输出默认跳过（加 `--force` 覆盖）；单个文件失败不会中断其余文件，结束后汇总成功/跳过/失败数量，有失败时退出码为 1。`--report` 在批量模式下视为报告输出目录，每份文件生成一份 `<原名>.redaction-report.json`。
+
 
 ## 命令参数
 
@@ -196,6 +204,7 @@ pdf-redact 输入.pdf -o 输出.pdf [选项]
 --ocr-dpi DPI         OCR 渲染 DPI，默认 300。
 --ocr-all-pages       对所有页面执行 OCR，而不仅是判定为扫描件的页面。
 --dry-run             仅扫描，不写入脱敏 PDF。
+--recursive           输入为目录时递归处理子目录。
 --force               覆盖已存在的输出文件。
 --keep-attachments    保留 PDF 内嵌附件（默认连同书签/批注/链接/表单值一起清理）。
 --list-rules          查看全部检测规则。
@@ -259,7 +268,7 @@ PYTHONPATH=src python3 -m local_pdf_redaction --help
 ## 后续路线
 
 - [ ] OCR 版面分析与更多语言包优化
-- [ ] 文件夹批量处理
+- [x] 文件夹批量处理
 - [ ] 更多国家/地区 PII 规则包
 - [ ] 可复用脱敏模板
 - [ ] 桌面拖拽界面

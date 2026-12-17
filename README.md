@@ -178,6 +178,14 @@ pdf-redact screenshot.png \
 
 (`--ocr-lang` can be omitted: `eng+chi_sim` is picked automatically when both language packs are installed.)
 
+Batch-process a whole folder (PDFs and images; outputs are named `<stem>.redacted.<ext>`):
+
+```bash
+pdf-redact inbox/ -o out/ --recursive --report reports/
+```
+
+Existing outputs are skipped unless `--force` is given; a failing file does not stop the rest, the run ends with a succeeded/skipped/failed summary and exits 1 when any file failed. In batch mode `--report` is treated as a report directory and one `<stem>.redaction-report.json` is written per input.
+
 
 ## CLI options
 
@@ -194,6 +202,7 @@ pdf-redact INPUT -o OUTPUT [options]
 --ocr-dpi DPI         OCR render DPI (default: 300).
 --ocr-all-pages       OCR every page instead of only detected scans.
 --dry-run             Scan only; do not write an output PDF.
+--recursive           Recurse into subdirectories for directory input.
 --force               Overwrite an existing output file.
 --keep-attachments    Keep embedded PDF attachments (by default attachments, outline entries,
                       annotations, links and form values containing sensitive data are purged).
@@ -260,7 +269,7 @@ PYTHONPATH=src python3 -m local_pdf_redaction --help
 ## Roadmap
 
 - [ ] OCR layout and language-pack improvements
-- [ ] Batch directory processing
+- [x] Batch directory processing
 - [ ] More regional PII rule packs
 - [ ] Reusable redaction templates
 - [ ] Desktop drag-and-drop UI

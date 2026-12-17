@@ -50,5 +50,14 @@
   "err_image_output_format": "Image output must use .png or .jpg/.jpeg (or .pdf); got: {suffix}",
   "msg_image_saved": "Redacted image saved to: {path}",
   "msg_ocr_language": "لغة OCR: {language} (تم الاختيار تلقائيًا من بيانات اللغة المثبتة؛ استخدم --ocr-lang للتغيير)",
-  "msg_no_hits_ocr_hint": "إذا كانت الصورة أو المسح الضوئي تحتوي على نص بلغة أخرى، جرّب --ocr-lang eng+chi_sim أو --ocr-lang chi_sim مع رفع --ocr-dpi."
+  "msg_no_hits_ocr_hint": "إذا كانت الصورة أو المسح الضوئي تحتوي على نص بلغة أخرى، جرّب --ocr-lang eng+chi_sim أو --ocr-lang chi_sim مع رفع --ocr-dpi.",
+  "arg_recursive": "معالجة المجلدات الفرعية بشكل متكرر عندما يكون الإدخال مجلدًا.",
+  "err_batch_output_dir": "عند إدخال مجلد، يجب أن يكون -o مجلد إخراج وليس ملفًا موجودًا.",
+  "msg_batch_header": "معالجة دفعية لـ {count} ملف/ملفات، مجلد الإخراج: {path}",
+  "msg_batch_item": "[{index}/{total}] {name}: {count} تطابق/تطابقات",
+  "msg_batch_saved": "تم الحفظ: {path}",
+  "msg_batch_skipped": "[تم التخطي] {name} موجود بالفعل (استخدم --force للاستبدال)",
+  "msg_batch_failed": "[فشل] {name}: {error}",
+  "msg_batch_summary": "اكتملت المعالجة الدفعية: نجح {ok}، تم التخطي {skipped}، فشل {failed}.",
+  "msg_batch_empty": "لم يتم العثور على ملفات PDF أو صور مدعومة في المجلد."
 }

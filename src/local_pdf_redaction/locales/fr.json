@@ -50,5 +50,14 @@
   "err_image_output_format": "Image output must use .png or .jpg/.jpeg (or .pdf); got: {suffix}",
   "msg_image_saved": "Redacted image saved to: {path}",
   "msg_ocr_language": "Langue OCR : {language} (choisie automatiquement selon les données de langue installées ; utilisez --ocr-lang pour la modifier)",
-  "msg_no_hits_ocr_hint": "Si l’image ou le scan contient du texte dans une autre langue, essayez --ocr-lang eng+chi_sim ou --ocr-lang chi_sim et augmentez --ocr-dpi."
+  "msg_no_hits_ocr_hint": "Si l’image ou le scan contient du texte dans une autre langue, essayez --ocr-lang eng+chi_sim ou --ocr-lang chi_sim et augmentez --ocr-dpi.",
+  "arg_recursive": "Parcourir les sous-répertoires lorsque l’entrée est un dossier.",
+  "err_batch_output_dir": "Pour un dossier en entrée, -o doit être un dossier de sortie, pas un fichier existant.",
+  "msg_batch_header": "Traitement par lot de {count} fichier(s), dossier de sortie : {path}",
+  "msg_batch_item": "[{index}/{total}] {name} : {count} correspondance(s)",
+  "msg_batch_saved": "enregistré : {path}",
+  "msg_batch_skipped": "[ignoré] {name} existe déjà (utilisez --force pour écraser)",
+  "msg_batch_failed": "[échec] {name} : {error}",
+  "msg_batch_summary": "Lot terminé : {ok} réussis, {skipped} ignorés, {failed} en échec.",
+  "msg_batch_empty": "Aucun fichier PDF ou image pris en charge dans le dossier."
 }

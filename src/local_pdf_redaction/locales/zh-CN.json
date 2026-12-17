@@ -50,5 +50,14 @@
   "msg_residual_cleanup": "已在页面文本之外额外清理：附件 {attachments} 个、书签 {outline} 条、批注 {annotations} 条、链接 {links} 条、表单字段 {forms} 个。",
   "msg_attachments_kept": "按 --keep-attachments 保留了 {count} 个嵌入附件，请自行确认这些附件不含敏感信息。",
   "msg_ocr_language": "OCR 使用语言：{language}（未指定 --ocr-lang，已按本机语言数据自动选择）",
-  "msg_no_hits_ocr_hint": "如果图片或扫描件中包含中文等非英文字符，可尝试 --ocr-lang eng+chi_sim 或 --ocr-lang chi_sim，并适当提高 --ocr-dpi。"
+  "msg_no_hits_ocr_hint": "如果图片或扫描件中包含中文等非英文字符，可尝试 --ocr-lang eng+chi_sim 或 --ocr-lang chi_sim，并适当提高 --ocr-dpi。",
+  "arg_recursive": "目录输入时递归处理子目录。",
+  "err_batch_output_dir": "批量处理时 -o 必须是输出目录，不能是已存在的文件。",
+  "msg_batch_header": "批量处理 {count} 个文件，输出目录：{path}",
+  "msg_batch_item": "[{index}/{total}] {name}：命中 {count} 处",
+  "msg_batch_saved": "已保存：{path}",
+  "msg_batch_skipped": "[跳过] {name} 已存在（使用 --force 覆盖）",
+  "msg_batch_failed": "[失败] {name}：{error}",
+  "msg_batch_summary": "批量完成：成功 {ok}，跳过 {skipped}，失败 {failed}。",
+  "msg_batch_empty": "目录中没有可处理的 PDF 或图片文件。"
 }
