@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2
+
+- Browser workbench and desktop Sidecar confirmation lists now collapse identical hits on the same page into one row, with an occurrence counter such as “出现 3 次”. One checkbox selects or deselects every occurrence of that item, while the selected total and generated output still process all underlying locations.
+- Group headings show distinct-item and total-occurrence counts (for example “3 项（共 7 处）”); button and selection labels now use “处” consistently.
+
 ## 0.8.1
 
 - Browser workbench and desktop Sidecar now label each keyword hit with the specific keyword that matched (for example 「姓名」 instead of a generic keyword placeholder), so multiple custom keywords can be distinguished in the confirmation list. Rule-based hits remain masked, and exported JSON reports still exclude raw keyword values.

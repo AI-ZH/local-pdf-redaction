@@ -157,9 +157,14 @@
     .hit-group h3 { margin: 0 0 8px; color: var(--muted); font-size: 13px; letter-spacing: .04em; }
     .hit-list { display: grid; gap: 8px; }
     .hit {
-      display: grid; grid-template-columns: auto auto auto 1fr; align-items: center; gap: 10px;
+      display: grid; grid-template-columns: auto auto auto 1fr auto; align-items: center; gap: 10px;
       padding: 10px 12px; border: 1px solid var(--line); border-radius: 13px;
       background: rgba(255,255,255,.028); font-size: 13px; cursor: pointer;
+    }
+    .times {
+      justify-self: end; white-space: nowrap; padding: 2px 8px; border-radius: 999px;
+      color: #fde68a; background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.22);
+      font-size: 11px; font-weight: 800;
     }
     .hit:hover { background: rgba(255,255,255,.055); }
     .hit input { accent-color: var(--green); }
@@ -202,9 +207,10 @@
       main { padding-top: 38px; }
       .panel { padding: 19px; border-radius: 18px; }
       .check-grid { grid-template-columns: 1fr; }
-      .hit { grid-template-columns: auto auto 1fr; }
+      .hit { grid-template-columns: auto auto 1fr auto; }
       .hit .badge { grid-column: 3; justify-self: start; }
-      .hit .masked { grid-column: 2 / -1; }
+      .hit .masked { grid-column: 2 / 4; }
+      .hit .times { grid-column: 4; justify-self: end; }
       .actions .btn, .review-footer .btn { width: 100%; }
     }
   </style>
@@ -315,7 +321,7 @@
       <div class="hit-groups" id="hitGroups"></div>
       <div class="warn-box" id="reviewWarnings" style="display:none"></div>
       <div class="review-footer">
-        <div class="selected-count">已选择 <strong id="selectedCount">0</strong> 项执行真脱敏</div>
+        <div class="selected-count">已选择 <strong id="selectedCount">0</strong> 处执行真脱敏</div>
         <div class="actions" style="margin:0">
           <button class="btn btn-ghost" id="selectAllBtn" type="button">全选</button>
           <button class="btn btn-danger" id="redactBtn" type="button">生成脱敏文件</button>
@@ -1122,22 +1128,30 @@
         for (const [page, hits] of [...groups.entries()].sort((a, b) => a[0] - b[0])) {
           const group = document.createElement("div");
           group.className = "hit-group";
+          // Collapse identical hits on the same page into one row; the
+          // checkbox toggles every occurrence and the list reports how many.
+          const distinct = new Map();
+          for (const hit of hits) {
+            const key = `${hit.rule}|${hit.masked}`;
+            if (!distinct.has(key)) distinct.set(key, []);
+            distinct.get(key).push(hit);
+          }
           const title = document.createElement("h3");
-          title.textContent = `${isImage ? "图片" : `第 ${page} 页`} · ${hits.length} 项`;
+          title.textContent = `${isImage ? "图片" : `第 ${page} 页`} · ${distinct.size} 项（共 ${hits.length} 处）`;
           group.appendChild(title);
 
           const list = document.createElement("div");
           list.className = "hit-list";
-          for (const hit of hits) {
+          for (const hitGroup of distinct.values()) {
+            const hit = hitGroup[0];
             const label = document.createElement("label");
             label.className = "hit";
 
             const checkbox = document.createElement("input");
             checkbox.type = "checkbox";
-            checkbox.checked = hit.selected;
-            checkbox.dataset.id = hit.id;
+            checkbox.checked = hitGroup.every((item) => item.selected);
             checkbox.addEventListener("change", () => {
-              hit.selected = checkbox.checked;
+              for (const item of hitGroup) item.selected = checkbox.checked;
               updateSelectedCount();
             });
 
@@ -1154,6 +1168,12 @@
             masked.textContent = hit.masked;
 
             label.append(checkbox, pageTag, badge, masked);
+            if (hitGroup.length > 1) {
+              const times = document.createElement("span");
+              times.className = "times";
+              times.textContent = `出现 ${hitGroup.length} 次`;
+              label.append(times);
+            }
             list.appendChild(label);
           }
           group.appendChild(list);
@@ -1195,7 +1215,7 @@
       els.selectedCount.textContent = String(count);
       els.redactBtn.disabled = false;
       if (count > 0) {
-        els.redactBtn.textContent = isImage ? `生成脱敏图片（${count} 项）` : `生成脱敏 PDF（${count} 项）`;
+        els.redactBtn.textContent = isImage ? `生成脱敏图片（${count} 处）` : `生成脱敏 PDF（${count} 处）`;
       } else {
         els.redactBtn.textContent = isImage ? "重新编码并导出图片" : "仅清理元数据并导出";
       }

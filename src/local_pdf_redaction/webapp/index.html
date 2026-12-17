@@ -65,7 +65,8 @@
     .chips{display:flex;flex-wrap:wrap;gap:8px}.chip{padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.04);color:var(--muted);font-size:12px;font-weight:750}.chip strong{color:var(--text)}
     .groups{display:grid;gap:14px;max-height:430px;overflow:auto;padding-right:4px}
     .group h3{margin:0 0 8px;color:var(--muted);font-size:13px}
-    .hit{display:grid;grid-template-columns:auto auto auto 1fr;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.028);font-size:13px;margin-bottom:8px;cursor:pointer}
+    .hit{display:grid;grid-template-columns:auto auto auto 1fr auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.028);font-size:13px;margin-bottom:8px;cursor:pointer}
+    .times{justify-self:end;white-space:nowrap;padding:2px 8px;border-radius:999px;color:#fde68a;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.22);font-size:11px;font-weight:800}
     .page{color:var(--muted);font-size:12px;min-width:32px}
     .badge{padding:3px 8px;border-radius:999px;font-size:11px;font-weight:850;background:rgba(56,189,248,.13);border:1px solid rgba(56,189,248,.25);color:#bae6fd}
     .badge.phone_cn{background:rgba(34,197,94,.13);border-color:rgba(34,197,94,.25);color:#bbf7d0}
@@ -171,7 +172,7 @@
     </div>
     <div class="groups" id="groups"></div>
     <div class="footer-actions">
-      <div class="count">已选择 <strong id="count">0</strong> 项</div>
+      <div class="count">已选择 <strong id="count">0</strong> 处</div>
       <div class="actions" style="margin:0">
         <button id="toggleAll" type="button">全选/全不选</button>
         <button class="danger" id="apply" type="button">生成脱敏文件</button>
@@ -344,11 +345,22 @@ function render(data){
   }
   [...groups.entries()].sort((a,b)=>a[0]-b[0]).forEach(([page,hits])=>{
     const g=document.createElement('div'); g.className='group';
-    g.innerHTML=`<h3>第 ${page} 页 · ${hits.length} 项</h3>`;
+    // Collapse identical hits on the same page: one row, one checkbox that
+    // selects every occurrence, plus an occurrence counter.
+    const distinct=new Map();
     hits.forEach(h=>{
-      const label=document.createElement('label'); label.className='hit';
       const display = h.rule === 'keyword' && h.keyword ? `「${h.keyword}」` : h.masked;
-      label.innerHTML=`<input type="checkbox" checked data-id="${esc(h.id)}"><span class="page">P${esc(h.page)}</span><span class="badge ${esc(h.rule)}">${esc(labels[h.rule]||h.rule)}</span><code class="masked">${esc(display)}</code>`;
+      const key=`${h.rule}|${display}`;
+      if(!distinct.has(key)) distinct.set(key,{display, hits:[]});
+      distinct.get(key).hits.push(h);
+    });
+    g.innerHTML=`<h3>第 ${page} 页 · ${distinct.size} 项（共 ${hits.length} 处）</h3>`;
+    distinct.forEach(({display, hits:hitGroup})=>{
+      const h=hitGroup[0];
+      const label=document.createElement('label'); label.className='hit';
+      const ids=hitGroup.map(item=>item.id).join(',');
+      const times=hitGroup.length>1 ? `<span class="times">出现 ${hitGroup.length} 次</span>` : '';
+      label.innerHTML=`<input type="checkbox" checked data-ids="${esc(ids)}"><span class="page">P${esc(h.page)}</span><span class="badge ${esc(h.rule)}">${esc(labels[h.rule]||h.rule)}</span><code class="masked">${esc(display)}</code>${times}`;
       label.querySelector('input').addEventListener('change',updateCount);
       g.appendChild(label);
     });
@@ -364,7 +376,8 @@ function render(data){
 }
 
 function selectedIds(){
-  return [...document.querySelectorAll('.hit input:checked')].map(x=>x.dataset.id);
+  return [...document.querySelectorAll('.hit input:checked')]
+    .flatMap(x=>String(x.dataset.ids||'').split(',').filter(Boolean));
 }
 function updateCount(){ $('count').textContent=selectedIds().length; }
 $('toggleAll').addEventListener('click',()=>{
