@@ -189,6 +189,35 @@
     .result-box h2 { margin-bottom: 8px; }
     .result-box p { color: var(--muted); margin: 0 auto 20px; max-width: 680px; }
     .result-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+    .preview-panel {
+      text-align: left; margin: 0 auto 18px; max-width: 900px; padding: 14px;
+      border: 1px solid var(--line); border-radius: 16px; background: rgba(2,6,23,.45);
+    }
+    .preview-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .preview-toolbar b { font-size: 14px; }
+    .preview-hint { color: var(--muted); font-size: 12px; margin-top: 3px; line-height: 1.5; }
+    .preview-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+    .manual-count {
+      white-space: nowrap; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      color: #fde68a; background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.22);
+    }
+    .preview-stage {
+      position: relative; max-height: 640px; overflow: auto; padding: 12px;
+      border: 1px solid var(--line); border-radius: 12px; background: rgba(148,163,184,.07);
+    }
+    .preview-pages { display: grid; gap: 14px; }
+    .preview-page { display: grid; gap: 5px; }
+    .preview-page-label { color: var(--muted); font-size: 12px; font-weight: 700; }
+    .preview-page canvas {
+      display: block; width: 100%; height: auto; border-radius: 8px; background: #fff;
+      cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none;
+      box-shadow: 0 8px 24px rgba(0,0,0,.25);
+    }
+    .preview-empty { color: var(--muted); font-size: 13px; text-align: center; padding: 28px 8px; }
+    .preview-status { margin-top: 9px; min-height: 18px; font-size: 12px; color: var(--muted); }
+    .preview-status.warn { color: #fde68a; }
+    .preview-status.ok { color: #6ee7b7; }
+    .btn.is-pending { opacity: .45; cursor: not-allowed; }
     .report-details { margin-top: 18px; text-align: left; }
     .report-details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
     pre.report {
@@ -332,8 +361,27 @@
     <section class="panel result" id="result" aria-labelledby="result-title">
       <div class="result-box">
         <div class="result-icon">✓</div>
-        <h2 id="result-title">3. 下载并复核</h2>
-        <p id="resultText">脱敏文件已在本地生成。请打开文件搜索原敏感词、复制文本并检查页面图像，确认无误后再外发。</p>
+        <h2 id="result-title">3. 预览、补涂并下载</h2>
+        <p id="resultText">脱敏文件已在本地生成。请先在下方预览中检查效果；发现漏涂可手动补涂，确认无误后再下载。</p>
+        <div class="preview-panel" id="previewPanel">
+          <div class="preview-toolbar">
+            <div>
+              <b>脱敏效果预览</b>
+              <div class="preview-hint">发现漏涂或识别遗漏？在预览图上按住并拖动，画出黑色矩形即可手动补涂；可连续涂多处。</div>
+            </div>
+            <div class="preview-tools">
+              <span class="manual-count" id="manualCount">手动补涂 0 处</span>
+              <button class="btn small btn-ghost" id="undoManualBtn" type="button" disabled>撤销</button>
+              <button class="btn small btn-ghost" id="clearManualBtn" type="button" disabled>清空</button>
+              <button class="btn small btn-primary" id="applyManualBtn" type="button" disabled>应用涂黑并更新文件</button>
+            </div>
+          </div>
+          <div class="preview-stage" id="previewStage">
+            <div class="preview-pages" id="previewPages"></div>
+            <div class="preview-empty" id="previewLoading">正在生成预览…</div>
+          </div>
+          <div class="preview-status" id="previewStatus" role="status" aria-live="polite"></div>
+        </div>
         <div class="result-actions">
           <a class="btn btn-primary" id="downloadPdf" download>下载脱敏文件</a>
           <a class="btn" id="downloadReport" download>下载 JSON 报告</a>
@@ -405,6 +453,9 @@
       selectedCount: $("selectedCount"), selectAllBtn: $("selectAllBtn"), redactBtn: $("redactBtn"),
       result: $("result"), resultText: $("resultText"), downloadPdf: $("downloadPdf"),
       downloadReport: $("downloadReport"), reportPreview: $("reportPreview"), restartBtn: $("restartBtn"),
+      previewPanel: $("previewPanel"), previewStage: $("previewStage"), previewPages: $("previewPages"),
+      previewLoading: $("previewLoading"), previewStatus: $("previewStatus"), manualCount: $("manualCount"),
+      undoManualBtn: $("undoManualBtn"), clearManualBtn: $("clearManualBtn"), applyManualBtn: $("applyManualBtn"),
       stallHelp: $("stallHelp")
     };
 
@@ -419,6 +470,14 @@
       outputUrl: null,
       reportUrl: null,
       report: null,
+      previewBaseBytes: null,
+      previewBaseCanvas: null,
+      previewPages: [],
+      previewToken: 0,
+      manualRects: [],
+      appliedManualSignature: "[]",
+      manualDirty: false,
+      previewBusy: false,
       mupdf: null,
       ocrWorker: null,
       ocrLoadHandler: null,
@@ -1237,7 +1296,7 @@
       }
     }
 
-    function buildReport(selectedHits, outputName) {
+    function buildReport(selectedHits, outputName, manualCount = 0) {
       const byRule = {};
       for (const hit of selectedHits) byRule[hit.rule] = (byRule[hit.rule] || 0) + 1;
       const isImage = state.kind === "image";
@@ -1252,6 +1311,7 @@
         detected_candidates: state.hits.length,
         redacted_hits: selectedHits.length,
         selected_by_rule: byRule,
+        manual_redactions: manualCount,
         ocr: ocrUsed ? {
           engine: "Tesseract.js 5.1.1 WASM",
           languages: ["eng", "chi_sim"],
@@ -1273,14 +1333,307 @@
       state.reportUrl = null;
     }
 
-    async function applyRedactions() {
-      if (state.kind === "image") return applyImageRedactions();
+    function setPreviewStatus(message, type = "") {
+      els.previewStatus.textContent = message || "";
+      els.previewStatus.className = `preview-status${type ? ` ${type}` : ""}`;
+    }
+
+    function manualSignature() {
+      return JSON.stringify(state.manualRects);
+    }
+
+    function updateManualControls() {
+      const count = state.manualRects.length;
+      const busy = state.previewBusy;
+      els.manualCount.textContent = `手动补涂 ${count} 处`;
+      els.undoManualBtn.disabled = busy || count === 0;
+      els.clearManualBtn.disabled = busy || count === 0;
+      els.applyManualBtn.disabled = busy || !state.manualDirty;
+      els.applyManualBtn.textContent = busy
+        ? "正在更新文件…"
+        : state.manualDirty ? `应用涂黑并更新文件（${count} 处）` : "应用涂黑并更新文件";
+      els.downloadPdf.classList.toggle("is-pending", busy || state.manualDirty);
+      if (busy || state.manualDirty) els.downloadPdf.setAttribute("aria-disabled", "true");
+      else els.downloadPdf.removeAttribute("aria-disabled");
+      if (busy) {
+        setPreviewStatus("正在将手动涂黑写入文件…", "warn");
+      } else if (state.manualDirty) {
+        els.previewStatus.dataset.pending = "1";
+        setPreviewStatus(
+          count
+            ? `预览中有 ${count} 处手动涂黑尚未写入文件，请先点击“应用涂黑并更新文件”。`
+            : "手动涂黑已撤销，请点击“应用涂黑并更新文件”以更新导出文件。",
+          "warn"
+        );
+      } else if (els.previewStatus.dataset.pending === "1") {
+        setPreviewStatus(count ? `已更新导出文件（手动补涂 ${count} 处）。` : "已更新导出文件。", "ok");
+        els.previewStatus.dataset.pending = "0";
+      }
+    }
+
+    function refreshManualDirty() {
+      state.manualDirty = manualSignature() !== state.appliedManualSignature;
+      updateManualControls();
+    }
+
+    function previewRectToPx(entry, rect) {
+      return [
+        rect[0] * entry.scaleX,
+        rect[1] * entry.scaleY,
+        rect[2] * entry.scaleX,
+        rect[3] * entry.scaleY
+      ];
+    }
+
+    function redrawPreviewPage(entry, tempPx = null) {
+      const ctx = entry.canvas.getContext("2d");
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
+      ctx.drawImage(entry.baseCanvas, 0, 0);
+      ctx.fillStyle = "#000";
+      for (const item of state.manualRects) {
+        if (item.pageIndex !== entry.pageIndex) continue;
+        const r = previewRectToPx(entry, item.rect);
+        const x0 = Math.max(0, Math.floor(r[0]));
+        const y0 = Math.max(0, Math.floor(r[1]));
+        const x1 = Math.min(entry.canvas.width, Math.ceil(r[2]));
+        const y1 = Math.min(entry.canvas.height, Math.ceil(r[3]));
+        if (x1 > x0 && y1 > y0) ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      }
+      if (tempPx) {
+        ctx.save();
+        ctx.fillStyle = "rgba(0,0,0,.78)";
+        ctx.fillRect(tempPx[0], tempPx[1], tempPx[2] - tempPx[0], tempPx[3] - tempPx[1]);
+        ctx.strokeStyle = "#fb7185";
+        ctx.lineWidth = Math.max(1.5, entry.canvas.width / 500);
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(tempPx[0], tempPx[1], tempPx[2] - tempPx[0], tempPx[3] - tempPx[1]);
+        ctx.restore();
+      }
+    }
+
+    function pointerToCanvasPx(entry, event) {
+      const box = entry.canvas.getBoundingClientRect();
+      const sx = entry.canvas.width / Math.max(1, box.width);
+      const sy = entry.canvas.height / Math.max(1, box.height);
+      const x = Math.min(entry.canvas.width, Math.max(0, (event.clientX - box.left) * sx));
+      const y = Math.min(entry.canvas.height, Math.max(0, (event.clientY - box.top) * sy));
+      return [x, y];
+    }
+
+    function normalizePxRect(start, end, canvas) {
+      const x0 = Math.min(start[0], end[0]);
+      const y0 = Math.min(start[1], end[1]);
+      const x1 = Math.max(start[0], end[0]);
+      const y1 = Math.max(start[1], end[1]);
+      return [
+        Math.max(0, Math.min(canvas.width, x0)),
+        Math.max(0, Math.min(canvas.height, y0)),
+        Math.max(0, Math.min(canvas.width, x1)),
+        Math.max(0, Math.min(canvas.height, y1))
+      ];
+    }
+
+    function attachPreviewDrawing(entry) {
+      let drag = null;
+      entry.canvas.addEventListener("pointerdown", (event) => {
+        if (event.button !== undefined && event.button !== 0) return;
+        if (drag || state.previewBusy) return;
+        event.preventDefault();
+        drag = { start: pointerToCanvasPx(entry, event) };
+        try { entry.canvas.setPointerCapture(event.pointerId); } catch {}
+        redrawPreviewPage(entry, [drag.start[0], drag.start[1], drag.start[0], drag.start[1]]);
+      });
+      entry.canvas.addEventListener("pointermove", (event) => {
+        if (!drag) return;
+        event.preventDefault();
+        const current = pointerToCanvasPx(entry, event);
+        redrawPreviewPage(entry, normalizePxRect(drag.start, current, entry.canvas));
+      });
+      const finish = (event, cancelled = false) => {
+        if (!drag) return;
+        const current = pointerToCanvasPx(entry, event);
+        const pxRect = normalizePxRect(drag.start, current, entry.canvas);
+        drag = null;
+        try { entry.canvas.releasePointerCapture(event.pointerId); } catch {}
+        if (!cancelled && pxRect[2] - pxRect[0] >= 4 && pxRect[3] - pxRect[1] >= 4) {
+          const rect = [
+            pxRect[0] / entry.scaleX,
+            pxRect[1] / entry.scaleY,
+            pxRect[2] / entry.scaleX,
+            pxRect[3] / entry.scaleY
+          ];
+          state.manualRects.push({ pageIndex: entry.pageIndex, rect });
+          state.manualDirty = true;
+          redrawPreviewPage(entry);
+          refreshManualDirty();
+        } else {
+          redrawPreviewPage(entry);
+        }
+      };
+      entry.canvas.addEventListener("pointerup", (event) => finish(event, false));
+      entry.canvas.addEventListener("pointercancel", (event) => finish(event, true));
+    }
+
+    function addPreviewPage(pageIndex, baseCanvas, scaleX, scaleY, label) {
+      const canvas = document.createElement("canvas");
+      canvas.width = baseCanvas.width;
+      canvas.height = baseCanvas.height;
+      const wrap = document.createElement("div");
+      wrap.className = "preview-page";
+      const caption = document.createElement("div");
+      caption.className = "preview-page-label";
+      caption.textContent = label;
+      wrap.append(caption, canvas);
+      const entry = { pageIndex, baseCanvas, scaleX, scaleY, canvas };
+      state.previewPages.push(entry);
+      attachPreviewDrawing(entry);
+      els.previewPages.appendChild(wrap);
+      redrawPreviewPage(entry);
+    }
+
+    async function decodePreviewBitmap(pngBytes) {
+      const blob = new Blob([pngBytes], { type: "image/png" });
+      if (typeof createImageBitmap === "function") return await createImageBitmap(blob);
+      const url = URL.createObjectURL(blob);
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        return img;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    async function renderPreview() {
+      const token = ++state.previewToken;
+      state.previewPages = [];
+      els.previewPages.replaceChildren();
+      els.previewLoading.style.display = "block";
+      els.previewLoading.textContent = "正在生成预览…";
+      els.previewStatus.dataset.pending = "0";
+      setPreviewStatus("");
+      let doc = null;
+      try {
+        if (state.kind === "image") {
+          if (!state.previewBaseCanvas) throw new Error("预览画布尚未准备好。");
+          addPreviewPage(0, state.previewBaseCanvas, 1, 1, "图片");
+          await new Promise(requestAnimationFrame);
+        } else {
+          if (!state.previewBaseBytes) throw new Error("预览文件尚未准备好。");
+          const mupdf = await loadMupdf();
+          doc = mupdf.Document.openDocument(state.previewBaseBytes.slice(0), "application/pdf");
+          const pageCount = doc.countPages();
+          for (let i = 0; i < pageCount; i += 1) {
+            if (token !== state.previewToken) return;
+            els.previewLoading.textContent = `正在生成预览：第 ${i + 1} / ${pageCount} 页…`;
+            const page = doc.loadPage(i);
+            const bounds = Array.from(page.getBounds());
+            const bw = Math.max(1, bounds[2] - bounds[0]);
+            const bh = Math.max(1, bounds[3] - bounds[1]);
+            let scale = Math.min(1.8, 920 / bw);
+            scale = Math.min(scale, 1400 / bw, 1800 / bh);
+            scale = Math.max(scale, 0.2);
+            const pix = page.toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, false, true);
+            const width = pix.getWidth();
+            const height = pix.getHeight();
+            const pngBytes = pix.asPNG();
+            pix.destroy?.();
+            page.destroy?.();
+            const bitmap = await decodePreviewBitmap(pngBytes);
+            if (token !== state.previewToken) { try { bitmap.close?.(); } catch {} return; }
+            const base = document.createElement("canvas");
+            base.width = width;
+            base.height = height;
+            base.getContext("2d").drawImage(bitmap, 0, 0);
+            try { bitmap.close?.(); } catch {}
+            addPreviewPage(i, base, width / bw, height / bh, `第 ${i + 1} 页`);
+            await new Promise(requestAnimationFrame);
+          }
+        }
+        if (token !== state.previewToken) return;
+        els.previewLoading.style.display = "none";
+      } catch (error) {
+        console.error(error);
+        if (token !== state.previewToken) return;
+        els.previewLoading.textContent = `预览生成失败：${error.message || error}`;
+      } finally {
+        if (doc) { try { doc.destroy?.(); } catch {} }
+      }
+      updateManualControls();
+    }
+
+    function publishOutput(blob, outputName, baseName, report) {
+      const reportBlob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+      revokeOutputUrls();
+      state.outputUrl = URL.createObjectURL(blob);
+      state.reportUrl = URL.createObjectURL(reportBlob);
+      state.report = report;
+      els.downloadPdf.href = state.outputUrl;
+      els.downloadPdf.download = outputName;
+      els.downloadPdf.textContent = state.kind === "image" ? "下载脱敏图片" : "下载脱敏 PDF";
+      els.downloadReport.href = state.reportUrl;
+      els.downloadReport.download = `${baseName}.redaction-report.json`;
+      els.reportPreview.textContent = JSON.stringify(report, null, 2);
+    }
+
+    function clearPreviewForFreshRun() {
+      state.manualRects = [];
+      state.appliedManualSignature = "[]";
+      state.manualDirty = false;
+      state.previewToken += 1;
+      state.previewPages = [];
+      state.previewBaseBytes = null;
+      state.previewBaseCanvas = null;
+      els.previewPages.replaceChildren();
+      els.previewLoading.style.display = "block";
+      els.previewLoading.textContent = "正在生成预览…";
+      els.previewStatus.dataset.pending = "0";
+      setPreviewStatus("");
+    }
+
+    function fillImageRect(ctx, rect, width, height) {
+      const x0 = Math.max(0, Math.floor(rect[0]));
+      const y0 = Math.max(0, Math.floor(rect[1]));
+      const x1 = Math.min(width, Math.ceil(rect[2]));
+      const y1 = Math.min(height, Math.ceil(rect[3]));
+      if (x1 > x0 && y1 > y0) ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    }
+
+    function buildImageBaseCanvas(selectedHits) {
+      const src = state.image.canvas;
+      const canvas = document.createElement("canvas");
+      canvas.width = src.width;
+      canvas.height = src.height;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(src, 0, 0);
+      ctx.fillStyle = "#000000";
+      for (const hit of selectedHits) {
+        for (const rect of hit.rects) fillImageRect(ctx, rect, canvas.width, canvas.height);
+      }
+      return canvas;
+    }
+
+    async function applyRedactions(options = {}) {
+      const manualUpdate = options.manualUpdate === true;
+      if (state.kind === "image") return applyImageRedactions(options);
       const selectedHits = state.hits.filter((h) => h.selected);
+      if (!manualUpdate) {
+        clearPreviewForFreshRun();
+      }
+      state.previewBusy = manualUpdate;
       els.redactBtn.disabled = true;
-      setStatus(selectedHits.length ? "正在删除文本层并处理相交像素…" : "正在清理元数据并导出…");
+      if (manualUpdate) {
+        updateManualControls();
+        setStatus("正在把手动涂黑写入 PDF…");
+      } else {
+        setStatus(selectedHits.length ? "正在删除文本层并处理相交像素…" : "正在清理元数据并导出…");
+      }
       setProgress(12);
 
       let doc = null;
+      let failureMessage = null;
       try {
         const mupdf = await loadMupdf();
         doc = mupdf.Document.openDocument(state.buffer.slice(0), "application/pdf").asPDF();
@@ -1291,23 +1644,33 @@
           if (!byPage.has(hit.page - 1)) byPage.set(hit.page - 1, []);
           byPage.get(hit.page - 1).push(hit);
         }
+        const manualByPage = new Map();
+        if (manualUpdate) {
+          for (const item of state.manualRects) {
+            if (!manualByPage.has(item.pageIndex)) manualByPage.set(item.pageIndex, []);
+            manualByPage.get(item.pageIndex).push(item.rect);
+          }
+        }
+        const addRedactionRect = (page, rect) => {
+          const annot = page.createAnnotation("Redact");
+          annot.setRect(rect);
+          try {
+            annot.setInteriorColor([0, 0, 0]);
+            annot.setColor([0, 0, 0]);
+            annot.setBorderWidth(0);
+          } catch {}
+          annot.update();
+        };
 
         const pageCount = doc.countPages();
         for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
           const page = doc.loadPage(pageIndex);
+          const manualRects = manualByPage.get(pageIndex) || [];
           for (const hit of byPage.get(pageIndex) || []) {
-            for (const rect of hit.rects) {
-              const annot = page.createAnnotation("Redact");
-              annot.setRect(rect);
-              try {
-                annot.setInteriorColor([0, 0, 0]);
-                annot.setColor([0, 0, 0]);
-                annot.setBorderWidth(0);
-              } catch {}
-              annot.update();
-            }
+            for (const rect of hit.rects) addRedactionRect(page, rect);
           }
-          if (byPage.has(pageIndex)) {
+          for (const rect of manualRects) addRedactionRect(page, rect);
+          if (byPage.has(pageIndex) || manualRects.length) {
             // black_boxes=true, images=PIXELS(2), line_art=REMOVE_IF_TOUCHED(2), text=REMOVE(0)
             page.applyRedactions(true, 2, 2, 0);
           }
@@ -1321,62 +1684,79 @@
         const output = doc.saveToBuffer("garbage=4,compress").asUint8Array();
         const baseName = baseNameOf(state.file.name);
         const outputName = `${baseName}.redacted.pdf`;
+        const manualCount = manualUpdate ? state.manualRects.length : 0;
+        const report = buildReport(selectedHits, outputName, manualCount);
         const pdfBlob = new Blob([output], { type: "application/pdf" });
-        const report = buildReport(selectedHits, outputName);
-        const reportBlob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+        if (!manualUpdate) state.previewBaseBytes = output.slice();
+        publishOutput(pdfBlob, outputName, baseName, report);
 
-        revokeOutputUrls();
-        state.outputUrl = URL.createObjectURL(pdfBlob);
-        state.reportUrl = URL.createObjectURL(reportBlob);
-        state.report = report;
-
-        els.downloadPdf.href = state.outputUrl;
-        els.downloadPdf.download = outputName;
-        els.downloadPdf.textContent = "下载脱敏 PDF";
-        els.downloadReport.href = state.reportUrl;
-        els.downloadReport.download = `${baseName}.redaction-report.json`;
-        els.reportPreview.textContent = JSON.stringify(report, null, 2);
-        els.resultText.textContent = selectedHits.length
-          ? `已处理 ${selectedHits.length} 个选中命中。请打开导出的 PDF，尝试复制、搜索原敏感内容并检查图像区域。`
-          : "已完成常见元数据清理并重新保存 PDF。若需要删除正文，请返回选择命中项。";
-        els.result.classList.add("show");
-        els.result.scrollIntoView({ behavior: "smooth", block: "start" });
-        setStatus("处理完成。", "success");
+        if (!manualUpdate) {
+          state.appliedManualSignature = "[]";
+          state.manualDirty = false;
+          els.resultText.textContent = selectedHits.length
+            ? `已处理 ${selectedHits.length} 个选中命中。请在下方预览中检查效果；发现漏涂可按住拖动补涂，再下载。`
+            : "已完成常见元数据清理并重新保存 PDF。可在下方预览并手动涂黑需要隐藏的区域，或返回选择命中项。";
+          els.result.classList.add("show");
+          els.result.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else {
+          state.appliedManualSignature = manualSignature();
+          state.manualDirty = false;
+          els.resultText.textContent = state.manualRects.length
+            ? `已处理 ${selectedHits.length} 个选中命中，并额外手动补涂 ${state.manualRects.length} 处。可继续检查预览，确认无误后下载。`
+            : "已更新导出文件（手动涂黑已撤销）。请继续检查预览，确认无误后下载。";
+        }
+        setStatus(manualUpdate ? "手动涂黑已写入，导出文件已更新。" : "处理完成。", "success");
         setProgress(100);
         setTimeout(() => setProgress(null), 600);
+        if (!manualUpdate) renderPreview().catch((error) => console.error(error));
       } catch (error) {
         console.error(error);
-        setStatus(error.message || "导出失败，请重试或改用 CLI 版本。", "error");
+        failureMessage = error.message || "导出失败，请重试或改用 CLI 版本。";
+        setStatus(failureMessage, "error");
         setProgress(null);
+        if (!manualUpdate) els.previewLoading.textContent = `生成失败：${failureMessage}`;
       } finally {
         if (doc) {
           try { doc.destroy?.(); } catch {}
         }
         els.redactBtn.disabled = false;
+        state.previewBusy = false;
+        updateManualControls();
+        if (failureMessage) setPreviewStatus(failureMessage, "warn");
       }
     }
 
-    async function applyImageRedactions() {
+    async function applyImageRedactions(options = {}) {
+      const manualUpdate = options.manualUpdate === true;
       const selectedHits = state.hits.filter((h) => h.selected);
+      if (!manualUpdate) clearPreviewForFreshRun();
+      state.previewBusy = manualUpdate;
       els.redactBtn.disabled = true;
-      setStatus(selectedHits.length ? "正在涂抹图像像素并重新编码…" : "正在重新编码图片…");
+      if (manualUpdate) {
+        updateManualControls();
+        setStatus("正在将手动涂黑写入图片…");
+      } else {
+        setStatus(selectedHits.length ? "正在涂抹图像像素并重新编码…" : "正在重新编码图片…");
+      }
       setProgress(20);
+      let failureMessage = null;
       try {
         await new Promise(requestAnimationFrame);
-        const src = state.image.canvas;
+        let base = manualUpdate ? state.previewBaseCanvas : null;
+        if (!base) {
+          base = buildImageBaseCanvas(selectedHits);
+          if (!manualUpdate) state.previewBaseCanvas = base;
+        }
         const canvas = document.createElement("canvas");
-        canvas.width = src.width;
-        canvas.height = src.height;
+        canvas.width = base.width;
+        canvas.height = base.height;
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        ctx.drawImage(src, 0, 0);
+        ctx.drawImage(base, 0, 0);
         ctx.fillStyle = "#000000";
-        for (const hit of selectedHits) {
-          for (const rect of hit.rects) {
-            const x0 = Math.max(0, Math.floor(rect[0]));
-            const y0 = Math.max(0, Math.floor(rect[1]));
-            const x1 = Math.min(canvas.width, Math.ceil(rect[2]));
-            const y1 = Math.min(canvas.height, Math.ceil(rect[3]));
-            if (x1 > x0 && y1 > y0) ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+        const manualCount = manualUpdate ? state.manualRects.length : 0;
+        if (manualUpdate) {
+          for (const item of state.manualRects) {
+            if (item.pageIndex === 0) fillImageRect(ctx, item.rect, canvas.width, canvas.height);
           }
         }
         setProgress(60);
@@ -1392,34 +1772,39 @@
         });
         const baseName = baseNameOf(state.file.name);
         const outputName = `${baseName}.redacted.${outExt}`;
-        const report = buildReport(selectedHits, outputName);
-        const reportBlob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+        const report = buildReport(selectedHits, outputName, manualCount);
+        publishOutput(blob, outputName, baseName, report);
 
-        revokeOutputUrls();
-        state.outputUrl = URL.createObjectURL(blob);
-        state.reportUrl = URL.createObjectURL(reportBlob);
-        state.report = report;
-
-        els.downloadPdf.href = state.outputUrl;
-        els.downloadPdf.download = outputName;
-        els.downloadPdf.textContent = "下载脱敏图片";
-        els.downloadReport.href = state.reportUrl;
-        els.downloadReport.download = `${baseName}.redaction-report.json`;
-        els.reportPreview.textContent = JSON.stringify(report, null, 2);
-        els.resultText.textContent = selectedHits.length
-          ? `已处理 ${selectedHits.length} 个选中命中。请放大检查脱敏图片中的黑色区域，确认无遗漏后再外发。`
-          : "已完成重新编码并导出图片（不保留 EXIF 等元数据）。若需要打码，请返回选择命中项。";
-        els.result.classList.add("show");
-        els.result.scrollIntoView({ behavior: "smooth", block: "start" });
-        setStatus("处理完成。", "success");
+        if (!manualUpdate) {
+          state.appliedManualSignature = "[]";
+          state.manualDirty = false;
+          els.resultText.textContent = selectedHits.length
+            ? `已处理 ${selectedHits.length} 个选中命中。请在下方预览中检查黑色区域；发现漏涂可按住拖动补涂，再下载。`
+            : "已完成重新编码并生成图片预览（不保留 EXIF 等元数据）。可在预览中手动涂黑需要隐藏的区域。";
+          els.result.classList.add("show");
+          els.result.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else {
+          state.appliedManualSignature = manualSignature();
+          state.manualDirty = false;
+          els.resultText.textContent = state.manualRects.length
+            ? `已处理 ${selectedHits.length} 个选中命中，并额外手动补涂 ${state.manualRects.length} 处。可继续检查预览，确认无误后下载。`
+            : "已更新导出图片（手动涂黑已撤销）。请继续检查预览，确认无误后下载。";
+        }
+        setStatus(manualUpdate ? "手动涂黑已写入，导出图片已更新。" : "处理完成。", "success");
         setProgress(100);
         setTimeout(() => setProgress(null), 600);
+        if (!manualUpdate) renderPreview().catch((error) => console.error(error));
       } catch (error) {
         console.error(error);
-        setStatus(error.message || "图片导出失败。", "error");
+        failureMessage = error.message || "图片导出失败。";
+        setStatus(failureMessage, "error");
         setProgress(null);
+        if (!manualUpdate) els.previewLoading.textContent = `生成失败：${failureMessage}`;
       } finally {
         els.redactBtn.disabled = false;
+        state.previewBusy = false;
+        updateManualControls();
+        if (failureMessage) setPreviewStatus(failureMessage, "warn");
       }
     }
 
@@ -1434,6 +1819,20 @@
       state.pageCount = 0;
       state.ocrUsed = false;
       state.ocrPages = [];
+      state.previewToken += 1;
+      state.previewBaseBytes = null;
+      state.previewBaseCanvas = null;
+      state.previewPages = [];
+      state.manualRects = [];
+      state.appliedManualSignature = "[]";
+      state.manualDirty = false;
+      state.previewBusy = false;
+      els.previewPages.replaceChildren();
+      els.previewLoading.textContent = "正在生成预览…";
+      els.previewLoading.style.display = "block";
+      els.previewStatus.dataset.pending = "0";
+      setPreviewStatus("");
+      updateManualControls();
       els.fileInput.value = "";
       els.fileMeta.classList.remove("show");
       els.analyzeBtn.disabled = true;
@@ -1519,7 +1918,7 @@
       if (state.kind === "image") analyzeImage();
       else analyzePdf();
     });
-    els.redactBtn.addEventListener("click", applyRedactions);
+    els.redactBtn.addEventListener("click", () => applyRedactions({ manualUpdate: false }));
     els.restartBtn.addEventListener("click", () => {
       resetFile();
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1528,10 +1927,35 @@
       const allSelected = state.hits.length > 0 && state.hits.every((h) => h.selected);
       for (const hit of state.hits) hit.selected = !allSelected;
       els.hitGroups.querySelectorAll('input[type="checkbox"]').forEach((input) => {
-        const hit = state.hits.find((h) => h.id === input.dataset.id);
-        if (hit) input.checked = hit.selected;
+        input.checked = !allSelected;
       });
       updateSelectedCount();
+    });
+    els.applyManualBtn.addEventListener("click", () => {
+      if (state.manualDirty && !state.previewBusy) applyRedactions({ manualUpdate: true });
+    });
+    els.undoManualBtn.addEventListener("click", () => {
+      if (state.previewBusy) return;
+      const removed = state.manualRects.pop();
+      if (!removed) return;
+      const entry = state.previewPages.find((item) => item.pageIndex === removed.pageIndex);
+      if (entry) redrawPreviewPage(entry);
+      refreshManualDirty();
+    });
+    els.clearManualBtn.addEventListener("click", () => {
+      if (state.previewBusy || !state.manualRects.length) return;
+      state.manualRects = [];
+      for (const entry of state.previewPages) redrawPreviewPage(entry);
+      refreshManualDirty();
+    });
+    els.downloadPdf.addEventListener("click", (event) => {
+      if (state.previewBusy || state.manualDirty) {
+        event.preventDefault();
+        setPreviewStatus(
+          state.previewBusy ? "正在更新文件，请稍候再下载。" : "请先点击“应用涂黑并更新文件”，再下载。",
+          "warn"
+        );
+      }
     });
 
     window.addEventListener("pagehide", () => {
@@ -1541,6 +1965,7 @@
     });
 
     updateSelectedCount();
+    updateManualControls();
   </script>
 </body>
 </html>

@@ -22,6 +22,7 @@
 GitHub Pages 官网已提供浏览器工作台：[`/studio.html`](https://ai-zh.github.io/local-pdf-redaction/studio.html)。它使用自托管的 MuPDF.js/WebAssembly 与 Tesseract.js/WebAssembly，在本机完成识别、逐项确认、PDF Redaction 注解应用、扫描件 OCR、图像像素抹除、图片重新编码、常见元数据清理和结果下载，文件不会上传到服务器。
 
 - 支持文本型 PDF、扫描件/图片型 PDF（浏览器内中英文 OCR），以及 PNG/JPG/WebP/BMP 图片输入。
+- 生成结果后先在工作台内预览：可在预览图上按住并拖动，画出黑色矩形手动补涂漏识别区域，支持撤销和清空；点击“应用涂黑并更新文件”后才写入导出文件（PDF 使用真正的 Redaction 注解，图片直接涂抹像素），报告记录 `manual_redactions`。
 - 图片在浏览器内用 Canvas 涂抹命中像素后重新编码，不保留 EXIF；导出的 JSON 报告记录 `source_kind` 与 OCR 使用情况。
 - OCR 引擎与语言包自托管在 `docs/vendor/tesseract/`，只在需要时加载，不依赖 CDN 或云端 OCR；OCR 可能受清晰度、旋转和版式影响而漏识，导出后请人工放大复核。
 - 批量目录、TIFF 输入、PDF 附件/表单字段深度清理等请使用本地 Sidecar/桌面版或 CLI。

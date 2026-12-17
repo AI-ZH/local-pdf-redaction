@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0
+
+- Browser workbench now provides an in-page preview after generating a redacted image or PDF, so users no longer need to download the file to inspect it.
+  - Drag on the preview to paint black rectangles over missed sensitive content; “撤销” removes the last manual box and “清空” removes all.
+  - Manual boxes are written only after clicking “应用涂黑并更新文件”. PDF manual boxes use true Redaction annotations (underlying text and image pixels are removed, not just covered); image manual boxes paint pixels and re-encode the image. Download is blocked while manual edits are pending.
+  - The masked JSON report records `manual_redactions`; preview rendering and edits stay entirely in the browser.
+- Confirmation list fixes: “全选/全部取消” now updates grouped checkboxes correctly after identical hits are collapsed.
+
 ## 0.8.2
 
 - Browser workbench and desktop Sidecar confirmation lists now collapse identical hits on the same page into one row, with an occurrence counter such as “出现 3 次”. One checkbox selects or deselects every occurrence of that item, while the selected total and generated output still process all underlying locations.
