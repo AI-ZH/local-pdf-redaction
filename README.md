@@ -34,7 +34,7 @@ pip install -e .
 pdf-redact-web
 ```
 
-It opens a token-protected `http://127.0.0.1` workbench in your browser. Files are processed by the same Python redaction core and are not sent to an external server. The Windows desktop package is attached to [GitHub Releases](https://github.com/AI-ZH/local-pdf-redaction/releases/latest); it bundles OCR language data (English, Simplified and Traditional Chinese), so scanned PDFs work without installing Tesseract. Build it locally with `scripts/build_windows.ps1`.
+It opens a token-protected `http://127.0.0.1` workbench in your browser. Files are processed by the same Python redaction core and are not sent to an external server. In `--browser` fallback mode, closing the tab stops the local server after a ~2 s grace period (a reload cancels it); the “quit” button stops it immediately. Idle jobs are swept hourly. The Windows desktop package is attached to [GitHub Releases](https://github.com/AI-ZH/local-pdf-redaction/releases/latest); it bundles OCR language data (English, Simplified and Traditional Chinese), so scanned PDFs work without installing Tesseract. Build it locally with `scripts/build_windows.ps1`.
 
 ## Terminal demo
 
@@ -173,9 +173,11 @@ Redact a screenshot or photo (image input always runs OCR; lossless sources outp
 
 ```bash
 pdf-redact screenshot.png \
-  -o screenshot.redacted.png \
-  --ocr-lang eng+chi_sim
+  -o screenshot.redacted.png
 ```
+
+(`--ocr-lang` can be omitted: `eng+chi_sim` is picked automatically when both language packs are installed.)
+
 
 ## CLI options
 

@@ -8,7 +8,7 @@
   "arg_keywords_file": "UTF-8 text file containing one literal keyword per line. Lines starting with # are comments.",
   "arg_report": "Write a JSON report to this path. Raw matched values are never stored; only masked examples are included.",
   "arg_ocr": "Enable OCR for scanned/image-only pages. Requires a Tesseract engine and language data.",
-  "arg_ocr_lang": "Tesseract language code, such as eng or chi_sim. Combine languages with +, for example eng+chi_sim.",
+  "arg_ocr_lang": "Tesseract language code, such as eng or chi_sim. Combine languages with +, for example eng+chi_sim. When omitted, a language is chosen automatically from the installed language data.",
   "arg_ocr_dpi": "Render DPI used when OCR is applied to scanned pages.",
   "arg_ocr_all_pages": "Run OCR on every page, even when a native text layer is available.",
   "arg_dry_run": "Scan and report hits without writing a redacted PDF.",
@@ -48,5 +48,7 @@
   "rule_keyword": "User-supplied literal keywords.",
   "arg_keep_attachments": "Keep embedded file attachments. By default they are removed, because an attachment can carry the original sensitive file.",
   "msg_residual_cleanup": "Also cleaned outside the page text: {attachments} attachment(s), {outline} bookmark(s), {annotations} annotation(s), {links} link(s), {forms} form field(s).",
-  "msg_attachments_kept": "{count} embedded attachment(s) kept as requested; review them manually before sharing."
+  "msg_attachments_kept": "{count} embedded attachment(s) kept as requested; review them manually before sharing.",
+  "msg_ocr_language": "OCR language: {language} (auto-selected from installed language data; pass --ocr-lang to override)",
+  "msg_no_hits_ocr_hint": "If the image or scan contains non-English text, try --ocr-lang eng+chi_sim or --ocr-lang chi_sim, and raise --ocr-dpi."
 }

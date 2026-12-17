@@ -220,6 +220,16 @@ if (params.get('mode') === 'browser') {
     document.body.innerHTML = '<div style="padding:48px;font-family:system-ui;color:#9aa8bd">本地服务已关闭，可以关闭此标签页。</div>';
     window.close();
   });
+  // Browser fallback: closing the tab should end the local server instead of
+  // leaving a hidden process running. A reload cancels the short grace timer.
+  window.addEventListener('pagehide', () => {
+    try {
+      navigator.sendBeacon(
+        `/api/bye?token=${encodeURIComponent(token)}`,
+        new Blob(['{}'], { type:'application/json' })
+      );
+    } catch (err) { /* best effort */ }
+  });
 }
 
 async function loadInfo(){

@@ -295,3 +295,79 @@ def test_failed_analyze_leaves_no_job_behind(server) -> None:
     store = server["httpd"].job_store
     assert store._jobs == {}
     assert list(store.root.iterdir()) == []
+
+
+def test_browser_page_close_quits_after_grace(tmp_path) -> None:
+    import time
+
+    httpd, token, _url = start_server(
+        port=0,
+        open_browser=False,
+        capabilities={"allow_quit": True, "page_close_grace": 0.2},
+    )
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        status, raw, _ = _request(
+            base,
+            f"/api/bye?token={token}",
+            data=b"{}",
+            headers={"Content-Type": "application/json"},
+        )
+        assert status == 200
+        assert json.loads(raw)["status"] == "quit-pending"
+        assert httpd.quit_event.wait(2.0)
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        httpd.job_store.close()
+
+
+def test_reload_cancels_pending_browser_close_quit(tmp_path) -> None:
+    import time
+
+    httpd, token, _url = start_server(
+        port=0,
+        open_browser=False,
+        capabilities={"allow_quit": True, "page_close_grace": 0.3},
+    )
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        _request(base, f"/api/bye?token={token}", data=b"{}", headers={"Content-Type": "application/json"})
+        status, _, _ = _request(base, f"/?token={token}")
+        assert status == 200
+        time.sleep(0.6)
+        assert not httpd.quit_event.is_set()
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        httpd.job_store.close()
+
+
+def test_activity_keeps_job_alive_past_ttl(tmp_path, monkeypatch) -> None:
+    import time
+
+    from local_pdf_redaction import web as web_module
+
+    store = web_module.JobStore(tmp_path / "jobs")
+    job_id, _ = store.create("a.pdf", b"%PDF-1.4", suffix=".pdf")
+    old = time.time() - web_module.JOB_TTL_SECONDS - 5
+    store._jobs[job_id]["created_at"] = old
+    store._jobs[job_id]["last_used_at"] = old
+    store.get(job_id)  # user opens the job again -> refreshed
+    assert store.purge_expired() == 0
+    assert store.get(job_id) is not None
+    store._jobs[job_id]["last_used_at"] = old
+    assert store.purge_expired() == 1
+    store.close()
+
+
+def test_parse_multipart_keeps_boundary_like_bytes() -> None:
+    boundary = "BOUNDARY123"
+    content = b"start--BOUNDARY123middle\r\nmore\r\n"
+    body = (
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; "
+        f"filename=\"a.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+    ).encode() + content + f"\r\n--{boundary}--\r\n".encode()
+    fields, files = parse_multipart(body, f"multipart/form-data; boundary={boundary}")
+    assert fields == {}
+    assert files["file"]["content"] == content

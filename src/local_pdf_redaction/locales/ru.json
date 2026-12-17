@@ -8,7 +8,7 @@
   "arg_keywords_file": "UTF-8 файл с одним ключевым словом в строке. Строки, начинающиеся с #, считаются комментариями.",
   "arg_report": "Записать JSON-отчёт по этому пути. Исходные совпадения не сохраняются; только маскированные примеры.",
   "arg_ocr": "Включить OCR для отсканированных страниц и страниц только с изображениями. Требуется Tesseract и языковые данные.",
-  "arg_ocr_lang": "Код языка Tesseract, например eng или chi_sim. Несколько языков объединяются через +, например eng+chi_sim.",
+  "arg_ocr_lang": "Код языка Tesseract, например eng или chi_sim. Языки объединяются знаком +, например eng+chi_sim. Если параметр не указан, язык выбирается автоматически из установленных данных.",
   "arg_ocr_dpi": "Разрешение рендеринга в DPI для OCR отсканированных страниц.",
   "arg_ocr_all_pages": "Выполнять OCR для всех страниц, даже если имеется встроенный текстовый слой.",
   "arg_dry_run": "Только сканирование и отчёт без записи PDF.",
@@ -48,5 +48,7 @@
   "msg_attachments_kept": "Встроенные вложения сохранены по запросу ({count}); проверьте их перед передачей файла.",
   "msg_image_input": "Image input: OCR runs automatically because images have no text layer.",
   "err_image_output_format": "Image output must use .png or .jpg/.jpeg (or .pdf); got: {suffix}",
-  "msg_image_saved": "Redacted image saved to: {path}"
+  "msg_image_saved": "Redacted image saved to: {path}",
+  "msg_ocr_language": "Язык OCR: {language} (выбран автоматически по установленным языковым данным; укажите --ocr-lang, чтобы изменить)",
+  "msg_no_hits_ocr_hint": "Если изображение или скан содержит текст на другом языке, попробуйте --ocr-lang eng+chi_sim или --ocr-lang chi_sim и увеличьте --ocr-dpi."
 }

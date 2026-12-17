@@ -8,7 +8,7 @@
   "arg_keywords_file": "Fichier UTF-8 contenant un mot-clé par ligne. Les lignes commençant par # sont des commentaires.",
   "arg_report": "Écrit un rapport JSON à ce chemin. Les valeurs détectées brutes ne sont jamais enregistrées ; seuls des exemples masqués sont inclus.",
   "arg_ocr": "Active l'OCR pour les pages numérisées ou contenant uniquement des images. Nécessite Tesseract et les données linguistiques.",
-  "arg_ocr_lang": "Code de langue Tesseract, par exemple eng ou chi_sim. Combinez les langues avec +, par exemple eng+chi_sim.",
+  "arg_ocr_lang": "Code de langue Tesseract, par exemple eng ou chi_sim. Combinez les langues avec +, par exemple eng+chi_sim. Si omis, une langue est choisie automatiquement selon les données installées.",
   "arg_ocr_dpi": "Résolution de rendu en DPI utilisée pour l'OCR des pages numérisées.",
   "arg_ocr_all_pages": "Exécute l'OCR sur chaque page, même si une couche de texte native existe.",
   "arg_dry_run": "Analyse et affiche les correspondances sans écrire de PDF.",
@@ -48,5 +48,7 @@
   "msg_attachments_kept": "{count} pièce(s) jointe(s) intégrée(s) conservée(s) comme demandé ; vérifiez-les avant de partager.",
   "msg_image_input": "Image input: OCR runs automatically because images have no text layer.",
   "err_image_output_format": "Image output must use .png or .jpg/.jpeg (or .pdf); got: {suffix}",
-  "msg_image_saved": "Redacted image saved to: {path}"
+  "msg_image_saved": "Redacted image saved to: {path}",
+  "msg_ocr_language": "Langue OCR : {language} (choisie automatiquement selon les données de langue installées ; utilisez --ocr-lang pour la modifier)",
+  "msg_no_hits_ocr_hint": "Si l’image ou le scan contient du texte dans une autre langue, essayez --ocr-lang eng+chi_sim ou --ocr-lang chi_sim et augmentez --ocr-dpi."
 }

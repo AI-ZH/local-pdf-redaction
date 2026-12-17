@@ -41,6 +41,7 @@ from .redactor import (
     _page_text_and_word_spans,
     _rects_for_span,
     apply_redactions_and_cleanup,
+    looks_like_scanned_page,
     image_output_extension,
     ocr_languages,
     open_input,
@@ -110,23 +111,24 @@ def parse_multipart(body: bytes, content_type: str) -> tuple[dict[str, list[str]
     if not boundary:
         raise ValueError("缺少 multipart boundary")
 
-    delimiter = b"--" + boundary
+    marker = b"--" + boundary
+    # Boundary lines are always preceded by CRLF (the opening one may sit at
+    # offset 0). Splitting on CRLF + marker avoids cutting binary content that
+    # merely contains the marker bytes without a line break.
+    if body.startswith(marker):
+        body = b"\r\n" + body
+    delimiter = b"\r\n" + marker
     fields: dict[str, list[str]] = {}
     files: dict[str, Any] = {}
 
-    for raw_part in body.split(delimiter):
-        if not raw_part or raw_part in (b"--", b"--\r\n", b"\r\n"):
-            continue
+    for raw_part in body.split(delimiter)[1:]:
+        if raw_part.startswith(b"--"):
+            break  # closing boundary
         if raw_part.startswith(b"\r\n"):
             raw_part = raw_part[2:]
-        if raw_part.endswith(b"\r\n"):
-            raw_part = raw_part[:-2]
-        if raw_part.startswith(b"--"):
-            # Final boundary with optional trailing bytes.
-            raw_part = raw_part[2:].lstrip(b"\r\n")
-            if not raw_part:
-                continue
-        if b"\r\n\r\n" not in raw_part:
+        elif raw_part.startswith(b"\n"):
+            raw_part = raw_part[1:]
+        if not raw_part or b"\r\n\r\n" not in raw_part:
             continue
 
         header_blob, content = raw_part.split(b"\r\n\r\n", 1)
@@ -254,7 +256,7 @@ def analyze_pdf_bytes(
         page_count = doc.page_count
         for page_index, page in enumerate(doc):
             native_text, native_spans = _page_text_and_word_spans(page)
-            is_scanned = len(native_text.strip()) < 20 and bool(page.get_images(full=True))
+            is_scanned = looks_like_scanned_page(page, native_text)
             used_ocr = False
 
             if ocr_effective and (ocr_all_pages or is_scanned or image_input):
@@ -466,6 +468,7 @@ class JobStore:
             self._jobs[job_id] = {
                 "id": job_id,
                 "created_at": time.time(),
+                "last_used_at": time.time(),
                 "original_name": original_name,
                 "input_path": input_path,
                 "dir": job_dir,
@@ -482,7 +485,11 @@ class JobStore:
 
     def get(self, job_id: str) -> dict[str, Any] | None:
         with self._lock:
-            return self._jobs.get(job_id)
+            job = self._jobs.get(job_id)
+            if job is not None:
+                # Keep a job alive while the user is still working on it.
+                job["last_used_at"] = time.time()
+            return job
 
     def update(self, job_id: str, **values: Any) -> None:
         with self._lock:
@@ -501,7 +508,11 @@ class JobStore:
         cutoff = time.time() - ttl
         removed = 0
         with self._lock:
-            expired = [key for key, job in self._jobs.items() if job["created_at"] < cutoff]
+            expired = [
+                key
+                for key, job in self._jobs.items()
+                if job.get("last_used_at", job["created_at"]) < cutoff
+            ]
             for key in expired:
                 job = self._jobs.pop(key)
                 shutil.rmtree(job["dir"], ignore_errors=True)
@@ -617,6 +628,8 @@ def make_handler(
                 if not self._authorized(query):
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "无效或缺失的本地访问令牌"})
                     return
+                # A reload arrives right after pagehide; keep the server alive.
+                self._cancel_pending_quit()
                 index = webapp_dir / "index.html"
                 if not index.exists():
                     self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "界面文件缺失，请重新安装"})
@@ -692,11 +705,11 @@ def make_handler(
             if not self._host_allowed():
                 self._reject(HTTPStatus.FORBIDDEN, "非法的 Host 头")
                 return
-            if not self._authorized():
+            parsed = urlparse(self.path)
+            query = parse_qs(parsed.query)
+            if not self._authorized(query):
                 self._reject(HTTPStatus.FORBIDDEN, "无效或缺失的本地访问令牌")
                 return
-
-            parsed = urlparse(self.path)
 
             try:
                 length = int(self.headers.get("Content-Length") or 0)
@@ -719,6 +732,8 @@ def make_handler(
                     self._handle_apply(body)
                 elif parsed.path == "/api/quit":
                     self._handle_quit()
+                elif parsed.path == "/api/bye":
+                    self._handle_bye()
                 else:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
             except EncryptedPDFError:
@@ -870,6 +885,32 @@ def make_handler(
                 },
             )
 
+        def _cancel_pending_quit(self) -> None:
+            timer = getattr(self.server, "pending_quit", None)
+            if timer is not None:
+                timer.cancel()
+                self.server.pending_quit = None  # type: ignore[attr-defined]
+
+        def _handle_bye(self) -> None:
+            """Browser fallback: the page was closed, quit after a short grace.
+
+            A reload sends GET / immediately afterwards and cancels this timer.
+            """
+            if not capabilities.get("allow_quit"):
+                self._send_json(HTTPStatus.OK, {"status": "ignored"})
+                return
+            event = getattr(self.server, "quit_event", None)
+            if event is None:
+                self._send_json(HTTPStatus.OK, {"status": "ignored"})
+                return
+            self._cancel_pending_quit()
+            grace = float(capabilities.get("page_close_grace", 2.0))
+            timer = threading.Timer(grace, event.set)
+            timer.daemon = True
+            self.server.pending_quit = timer  # type: ignore[attr-defined]
+            timer.start()
+            self._send_json(HTTPStatus.OK, {"status": "quit-pending"})
+
         def _handle_quit(self) -> None:
             if not capabilities.get("allow_quit"):
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "当前模式不支持从界面退出"})
@@ -885,6 +926,21 @@ def make_handler(
 
 def urlencode_token(job_id: str, token: str) -> str:
     return urlencode({"jobId": job_id, "token": token})
+
+
+class SidecarHTTPServer(ThreadingHTTPServer):
+    """Threading server that stops background cleanup on close."""
+
+    daemon_threads = True
+
+    def server_close(self) -> None:
+        stop = getattr(self, "_cleanup_stop", None)
+        if stop is not None:
+            stop.set()
+        pending = getattr(self, "pending_quit", None)
+        if pending is not None:
+            pending.cancel()
+        super().server_close()
 
 
 def find_available_port(start: int = 8765, attempts: int = 20) -> int:
@@ -913,14 +969,25 @@ def start_server(
     if port == 0:
         port = find_available_port()
     try:
-        httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+        httpd = SidecarHTTPServer(("127.0.0.1", port), handler)
     except OSError:
         if port == 0:
             raise
         # Fall back to a free port instead of failing with a raw traceback.
-        httpd = ThreadingHTTPServer(("127.0.0.1", find_available_port()), handler)
+        httpd = SidecarHTTPServer(("127.0.0.1", find_available_port()), handler)
 
     actual_port = httpd.server_address[1]
+    cleanup_stop = threading.Event()
+    httpd._cleanup_stop = cleanup_stop  # type: ignore[attr-defined]
+
+    def _cleanup_loop() -> None:
+        while not cleanup_stop.wait(60):
+            try:
+                jobs.purge_expired()
+            except Exception:
+                pass
+
+    threading.Thread(target=_cleanup_loop, name="lpr-job-cleanup", daemon=True).start()
     url = f"http://127.0.0.1:{actual_port}/?token={token}"
     httpd.quit_event = threading.Event()  # type: ignore[attr-defined]
     httpd.job_store = jobs  # type: ignore[attr-defined]

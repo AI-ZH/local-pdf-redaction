@@ -243,3 +243,25 @@ def test_exif_rotated_jpeg_keeps_upright_pixel_size(tmp_path) -> None:
 
     with Image.open(output) as result:
         assert result.size == (150, 300)
+
+
+def test_header_text_over_full_page_scan_is_treated_as_scanned() -> None:
+    from local_pdf_redaction.redactor import looks_like_scanned_page
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 32, 32), False)
+    pixmap.clear_with(220)
+    page.insert_image(page.rect, pixmap=pixmap)
+    page.insert_text((72, 40), "Confidential header over a scanned page", fontsize=10)
+    text = page.get_text()
+    assert len(text.strip()) >= 20
+    assert looks_like_scanned_page(page, text) is True
+
+    # A small logo plus normal text stays a regular text page.
+    other = doc.new_page(width=595, height=842)
+    other.insert_image(pymupdf.Rect(40, 40, 100, 100), pixmap=pixmap)
+    other.insert_text((72, 200), "Normal text page with a small logo image", fontsize=11)
+    other_text = other.get_text()
+    assert looks_like_scanned_page(other, other_text) is False
+    doc.close()

@@ -135,6 +135,38 @@ def _extract_words(page: pymupdf.Page, textpage: Any | None = None) -> list[tupl
         return page.get_text("words")
 
 
+def looks_like_scanned_page(page: pymupdf.Page, native_text: str) -> bool:
+    """Guess whether a page is a scan rather than real selectable text.
+
+    Pages with almost no text and any image are classic scans. A page can also
+    carry a short header/footer over a full-page scan; in that case the text
+    layer is tiny while one image dominates the page, so OCR is still needed.
+    """
+
+    if not page.get_images(full=True):
+        return False
+    text_length = len(native_text.strip())
+    if text_length < 20:
+        return True
+    if text_length > 200:
+        return False
+    try:
+        page_area = page.rect.get_area()
+        infos = page.get_image_info()
+    except Exception:
+        return False
+    if page_area <= 0:
+        return False
+    for info in infos:
+        try:
+            bbox = pymupdf.Rect(info.get("bbox"))
+            if (bbox & page.rect).get_area() / page_area >= 0.5:
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def _page_text_and_word_spans(
     page: pymupdf.Page,
 ) -> tuple[str, list[tuple[int, int, pymupdf.Rect]]]:
@@ -286,9 +318,7 @@ def analyze_document(
 
     for page_index, page in enumerate(doc):
         native_text, native_spans = _page_text_and_word_spans(page)
-        is_scanned = (
-            len(native_text.strip()) < 20 and bool(page.get_images(full=True))
-        )
+        is_scanned = looks_like_scanned_page(page, native_text)
         used_ocr = False
 
         if ocr_enabled and (ocr_all_pages or is_scanned or image_input):

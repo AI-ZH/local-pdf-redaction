@@ -122,3 +122,32 @@ def test_encrypted_pdf_returns_exit_code_three(tmp_path) -> None:
     code, _, err = run_cli([str(encrypted), "-o", str(tmp_path / "out.pdf"), "--lang", "en"])
     assert code == 3
     assert "password" in err.lower()
+
+@pytest.mark.parametrize(
+    ("available", "expected"),
+    [
+        (["eng", "chi_sim", "osd"], "eng+chi_sim"),
+        (["osd", "eng"], "eng"),
+        (["osd", "chi_sim"], "chi_sim"),
+        ([], "eng"),
+    ],
+)
+def test_default_ocr_language_uses_installed_data(monkeypatch, available, expected) -> None:
+    from local_pdf_redaction import cli as cli_module
+
+    monkeypatch.setattr(cli_module, "ocr_languages", lambda: available)
+    assert cli_module._default_ocr_language() == expected
+
+
+def test_auto_ocr_language_and_zero_hit_hint_are_reported(sample, monkeypatch) -> None:
+    from local_pdf_redaction import cli as cli_module, redactor
+
+    monkeypatch.setattr(cli_module, "ocr_languages", lambda: ["osd", "eng"])
+    monkeypatch.setattr(redactor, "_ocr_text_and_word_spans", lambda page, language, dpi: ("", []))
+
+    code, out, _ = run_cli(
+        [str(sample), "--dry-run", "--lang", "en", "--ocr-all-pages", "--rules", "email"]
+    )
+    assert code == 0
+    assert "OCR language: eng" in out
+    assert "--ocr-lang" in out

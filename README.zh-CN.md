@@ -34,7 +34,7 @@ pip install -e .
 pdf-redact-web
 ```
 
-服务只监听带随机令牌的 `127.0.0.1` 地址，并自动打开本机工作台；识别、OCR、Redaction 和报告均复用 Python 核心，不经过外部服务器。Windows 桌面版可从 [GitHub Releases](https://github.com/AI-ZH/local-pdf-redaction/releases/latest) 下载，已内置 OCR 语言包（英文、简体中文、繁体中文），扫描件无需另外安装 Tesseract；也可在 Windows 上运行 `scripts/build_windows.ps1` 自行打包。
+服务只监听带随机令牌的 `127.0.0.1` 地址，并自动打开本机工作台；识别、OCR、Redaction 和报告均复用 Python 核心，不经过外部服务器。使用 `--browser` 回退模式时，关闭浏览器标签页后本地服务会在约 2 秒宽限后自动退出（刷新页面会取消退出）；点击页面上的“退出应用”则立即退出。闲置任务每小时自动清理。Windows 桌面版可从 [GitHub Releases](https://github.com/AI-ZH/local-pdf-redaction/releases/latest) 下载，已内置 OCR 语言包（英文、简体中文、繁体中文），扫描件无需另外安装 Tesseract；也可在 Windows 上运行 `scripts/build_windows.ps1` 自行打包。
 
 ## 终端演示
 
@@ -157,6 +157,8 @@ pdf-redact input.pdf \
 
 `keywords.txt` 使用 UTF-8 编码，每行一个关键词；以 `#` 开头的行作为注释。
 
+OCR 语言未显式指定时会按本机已安装的语言数据自动选择：同时有 `eng` 与 `chi_sim` 时优先 `eng+chi_sim`，否则依次尝试 `eng`、`chi_sim`、`chi_tra` 或第一个可用语言。OCR 零命中时会提示可尝试的语言参数。
+
 对扫描件/纯图片 PDF 启用 OCR：
 
 ```bash
@@ -173,9 +175,11 @@ pdf-redact scanned.pdf \
 
 ```bash
 pdf-redact screenshot.png \
-  -o screenshot.redacted.png \
-  --ocr-lang eng+chi_sim
+  -o screenshot.redacted.png
 ```
+
+（该示例无需写 `--ocr-lang`：本机同时装有中英文语言数据时会自动使用 `eng+chi_sim`。）
+
 
 ## 命令参数
 
@@ -188,7 +192,7 @@ pdf-redact 输入.pdf -o 输出.pdf [选项]
 --keywords-file FILE  UTF-8 关键词文件。
 --report FILE         输出 JSON 报告路径。
 --ocr                 对扫描件/纯图片页面启用 OCR。
---ocr-lang CODE       Tesseract 语言，例如 eng 或 eng+chi_sim。
+--ocr-lang CODE       Tesseract 语言，例如 eng 或 eng+chi_sim；省略时按本机语言数据自动选择。
 --ocr-dpi DPI         OCR 渲染 DPI，默认 300。
 --ocr-all-pages       对所有页面执行 OCR，而不仅是判定为扫描件的页面。
 --dry-run             仅扫描，不写入脱敏 PDF。

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- CLI: `--ocr-lang` now defaults to an automatic choice based on installed language data (`eng+chi_sim` when both exist, then `eng` / `chi_sim` / `chi_tra` / first available), so Chinese screenshots work without extra flags. An OCR zero-hit hint suggests language/DPI options.
+- OCR: scanned-page detection now also recognizes a page whose only text is a short header/footer over a page-dominating image (previously such pages were skipped silently).
+- Sidecar: expired jobs are swept by a background timer (every 60 s) and job activity refreshes its TTL, so an open job is not purged mid-work.
+- Sidecar browser fallback (`--browser`): closing the tab stops the local server after a 2-second grace period; a reload cancels it.
+- Sidecar: multipart parsing now splits on CRLF + boundary, so binary uploads containing the boundary marker bytes are no longer truncated.
+- Browser workbench: token accepted via query string for `POST` (needed by `sendBeacon`); other endpoints unchanged.
+
 ## 0.5.4
 
 - Test-only fix: the EXIF orientation regression test no longer requires OCR language data, so CI passes on machines without tessdata. No runtime changes since 0.5.3.

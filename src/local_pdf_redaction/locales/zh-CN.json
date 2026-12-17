@@ -8,7 +8,7 @@
   "arg_keywords_file": "UTF-8 关键词文件，每行一个；以 # 开头的行视为注释。",
   "arg_report": "将 JSON 报告写入指定路径。报告不会保存原始命中内容，仅包含脱敏示例。",
   "arg_ocr": "对扫描件/纯图片页面启用 OCR。需要安装 Tesseract 引擎及对应语言数据。",
-  "arg_ocr_lang": "Tesseract 语言代码，例如 eng 或 chi_sim；多语言可用 + 连接，例如 eng+chi_sim。",
+  "arg_ocr_lang": "Tesseract 语言代码，例如 eng 或 chi_sim；多语言可用 + 连接，例如 eng+chi_sim。未指定时按本机已安装语言数据自动选择。",
   "arg_ocr_dpi": "扫描页 OCR 渲染分辨率（DPI）。",
   "arg_ocr_all_pages": "即使页面存在原生文本层，也对所有页面执行 OCR。",
   "arg_dry_run": "只扫描并输出报告，不生成脱敏 PDF。",
@@ -48,5 +48,7 @@
   "rule_keyword": "用户自定义精确关键词。",
   "arg_keep_attachments": "保留 PDF 内的嵌入附件。默认会删除，因为附件可能包含原始敏感文件。",
   "msg_residual_cleanup": "已在页面文本之外额外清理：附件 {attachments} 个、书签 {outline} 条、批注 {annotations} 条、链接 {links} 条、表单字段 {forms} 个。",
-  "msg_attachments_kept": "按 --keep-attachments 保留了 {count} 个嵌入附件，请自行确认这些附件不含敏感信息。"
+  "msg_attachments_kept": "按 --keep-attachments 保留了 {count} 个嵌入附件，请自行确认这些附件不含敏感信息。",
+  "msg_ocr_language": "OCR 使用语言：{language}（未指定 --ocr-lang，已按本机语言数据自动选择）",
+  "msg_no_hits_ocr_hint": "如果图片或扫描件中包含中文等非英文字符，可尝试 --ocr-lang eng+chi_sim 或 --ocr-lang chi_sim，并适当提高 --ocr-dpi。"
 }

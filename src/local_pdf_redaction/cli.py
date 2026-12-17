@@ -16,6 +16,7 @@ from .redactor import (
     OCRError,
     PDFRedactorError,
     is_image_path,
+    ocr_languages,
     redact_pdf,
     scan_pdf,
     write_report,
@@ -32,6 +33,20 @@ def _ocr_dpi(value: str) -> int:
     if not 72 <= dpi <= 600:
         raise argparse.ArgumentTypeError(f"OCR DPI must be between 72 and 600, got {dpi}")
     return dpi
+
+
+def _default_ocr_language() -> str:
+    """Pick a useful default from the installed Tesseract language data."""
+
+    available = ocr_languages()
+    if not available:
+        return "eng"
+    if "eng" in available and "chi_sim" in available:
+        return "eng+chi_sim"
+    for candidate in ("eng", "chi_sim", "chi_tra"):
+        if candidate in available:
+            return candidate
+    return available[0]
 
 
 def _load_keywords(
@@ -87,7 +102,7 @@ def _build_parser(translator: Translator) -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--ocr-lang",
-        default="eng",
+        default=None,
         help=translator.get("arg_ocr_lang"),
     )
     parser.add_argument(
@@ -226,15 +241,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             return 2
 
-    if is_image_path(input_path):
+    image_input = is_image_path(input_path)
+    if image_input:
         print(translator.get("msg_image_input"))
+
+    ocr_language = args.ocr_lang or _default_ocr_language()
+    ocr_used = image_input or args.ocr or args.ocr_all_pages
+    if args.ocr_lang is None and ocr_used:
+        print(translator.get("msg_ocr_language", language=ocr_language))
 
     print(translator.get("msg_scanning", path=input_path))
 
     try:
         ocr_options = {
             "ocr": args.ocr,
-            "ocr_language": args.ocr_lang,
+            "ocr_language": ocr_language,
             "ocr_dpi": args.ocr_dpi,
             "ocr_all_pages": args.ocr_all_pages,
         }
@@ -292,6 +313,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if report["total_hits"] == 0:
         print(translator.get("msg_no_hits"))
+        if ocr_used and "chi_sim" not in ocr_language:
+            print(translator.get("msg_no_hits_ocr_hint"))
 
     _print_warnings(
         report.get("warnings", []), translator, keep_attachments=args.keep_attachments

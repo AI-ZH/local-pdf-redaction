@@ -8,7 +8,7 @@
   "arg_keywords_file": "ملف UTF-8 يحتوي على كلمة واحدة في كل سطر. الأسطر التي تبدأ بـ # تعليقات.",
   "arg_report": "اكتب تقرير JSON إلى هذا المسار. لا تُحفظ القيم المطابقة الأصلية، بل أمثلة مقنعة فقط.",
   "arg_ocr": "تفعيل OCR للصفحات الممسوحة ضوئيًا أو الصور فقط. يتطلب محرك Tesseract وبيانات اللغة.",
-  "arg_ocr_lang": "رمز لغة Tesseract مثل eng أو chi_sim. ادمج اللغات بـ + مثل eng+chi_sim.",
+  "arg_ocr_lang": "رمز لغة Tesseract مثل eng أو chi_sim. اجمع اللغات بعلامة + مثل eng+chi_sim. عند عدم التحديد يتم الاختيار تلقائيًا من بيانات اللغة المثبتة.",
   "arg_ocr_dpi": "دقة العرض DPI المستخدمة عند OCR للصفحات الممسوحة.",
   "arg_ocr_all_pages": "تشغيل OCR على كل صفحة حتى عند وجود طبقة نص أصلية.",
   "arg_dry_run": "افحص وأبلغ عن النتائج دون كتابة PDF معتم.",
@@ -48,5 +48,7 @@
   "msg_attachments_kept": "تم الاحتفاظ بـ {count} مرفق مضمّن حسب الطلب؛ راجعها قبل المشاركة.",
   "msg_image_input": "Image input: OCR runs automatically because images have no text layer.",
   "err_image_output_format": "Image output must use .png or .jpg/.jpeg (or .pdf); got: {suffix}",
-  "msg_image_saved": "Redacted image saved to: {path}"
+  "msg_image_saved": "Redacted image saved to: {path}",
+  "msg_ocr_language": "لغة OCR: {language} (تم الاختيار تلقائيًا من بيانات اللغة المثبتة؛ استخدم --ocr-lang للتغيير)",
+  "msg_no_hits_ocr_hint": "إذا كانت الصورة أو المسح الضوئي تحتوي على نص بلغة أخرى، جرّب --ocr-lang eng+chi_sim أو --ocr-lang chi_sim مع رفع --ocr-dpi."
 }
