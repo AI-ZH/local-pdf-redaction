@@ -382,7 +382,7 @@
             <a class="btn" href="https://github.com/AI-ZH/local-pdf-redaction" target="_blank" rel="noopener">
               <span data-i18n="cta_github">查看 GitHub 仓库</span>
             </a>
-            <a class="btn" href="https://github.com/AI-ZH/local-pdf-redaction/releases/download/v0.7.0/LocalPDFRedaction-windows-x64-v0.7.0.zip">
+            <a class="btn" href="https://github.com/AI-ZH/local-pdf-redaction/releases/download/v0.8.0/LocalPDFRedaction-windows-x64-v0.8.0.zip">
               <span data-i18n="cta_desktop">下载 Windows 桌面版</span>
             </a>
             <a class="btn btn-ghost" href="#quickstart"><span data-i18n="cta_start">快速开始</span></a>
@@ -392,7 +392,7 @@
           <div class="stats">
             <div class="stat"><strong>100%</strong><span data-i18n="stat_local">本地处理，不上传文件</span></div>
             <div class="stat"><strong>7</strong><span data-i18n="stat_langs">种界面语言</span></div>
-            <div class="stat"><strong>OCR</strong><span data-i18n="stat_ocr">扫描件可选识别</span></div>
+            <div class="stat"><strong>OCR</strong><span data-i18n="stat_ocr">扫描件与图片 OCR</span></div>
           </div>
         </div>
 
@@ -450,7 +450,7 @@
           </article>
           <article class="feature">
             <div class="feature-icon">⌁</div>
-            <h3 data-i18n="f2_title">扫描件 OCR</h3>
+            <h3 data-i18n="f2_title">扫描件与图片 OCR</h3>
             <p data-i18n="f2_desc">通过 Tesseract 识别图片型 PDF，并对命中区域对应的图像像素执行处理。</p>
           </article>
           <article class="feature">
@@ -582,19 +582,19 @@ pdf-redact examples/sample-sensitive.pdf \
   <script>
     const dictionaries = {
       zh: {
-        meta_description: "完全在本机运行的 PDF 真脱敏 CLI：删除文本层、OCR 扫描件、清理元数据并生成掩码报告。",
+        meta_description: "完全在本机运行的 PDF 与图片真脱敏工具：浏览器工作台与 CLI 均支持扫描件 OCR、图片脱敏、元数据清理和掩码报告。",
         nav_demo: "演示", nav_features: "功能", nav_quickstart: "快速开始", nav_web: "网页版", nav_ocr: "OCR", nav_github: "GitHub",
         hero_pill: "开源 · 全本机处理 · 真脱敏",
         hero_title_1: "删掉 PDF 底层文字，", hero_title_2: "而不只是画黑框。",
-        hero_lead: "Local PDF Redaction 是完全在本机运行的 PDF 与图片脱敏工具：删除 PDF 文本层、抹除扫描件和截图中的图片像素、清理元数据，并生成不含原始敏感值的掩码报告。文件不上传、不联网，适合处理含个人信息、客户资料、证件扫描件、截图或内部编号的文件。",
+        hero_lead: "Local PDF Redaction 是完全在本机运行的 PDF 与图片脱敏工具：浏览器工作台和 CLI 都支持删除 PDF 文本层、OCR 扫描件、抹除图片像素、清理元数据，并生成不含原始敏感值的掩码报告。文件不上传、不联网，适合处理含个人信息、客户资料、证件扫描件、截图或内部编号的文件。",
         cta_web: "在浏览器中脱敏", cta_github: "查看 GitHub 仓库", cta_desktop: "下载 Windows 桌面版", cta_start: "快速开始",
         hero_note: "AGPL-3.0-or-later · Python 3.10+ · Windows 桌面版内置 OCR 语言包 · 支持中文、英语、西班牙语、法语、阿拉伯语、俄语、葡萄牙语 CLI",
-        stat_local: "本地处理，不上传文件", stat_langs: "种界面语言", stat_ocr: "扫描件可选识别",
+        stat_local: "本地处理，不上传文件", stat_langs: "种界面语言", stat_ocr: "扫描件与图片 OCR",
         demo_eyebrow: "演示", demo_title: "一条命令完成扫描、定位、真脱敏和报告。", demo_desc: "以下演示使用程序生成的虚构数据，不包含真实个人信息。",
         before_label: "脱敏前", after_label: "脱敏后",
         features_eyebrow: "功能", features_title: "为“黑框下面仍可复制”而设计。",
         f1_title: "真文本层删除", f1_desc: "基于 PyMuPDF redaction annotations 删除命中文字，而不是只叠加视觉黑框。",
-        f2_title: "扫描件与图片 OCR", f2_desc: "识别图片型 PDF 以及 PNG/JPG 等截图照片，对命中区域对应的图像像素直接抹除；图片输出重新编码并去除 EXIF。",
+        f2_title: "扫描件与图片 OCR", f2_desc: "识别图片型 PDF 以及 PNG/JPG 等截图照片，对命中区域对应的图像像素直接抹除；图片输出重新编码并去除 EXIF。桌面/CLI 与浏览器工作台均支持。",
         f3_title: "校验型规则", f3_desc: "邮箱、中国大陆手机号、身份证校验位、Luhn 银行卡，以及 IPv4 和 URL 凭据。",
         f4_title: "自定义关键词", f4_desc: "支持项目代号、姓名、案号、合同编号，也可通过关键词文件批量加载。",
         f5_title: "掩码 JSON 报告", f5_desc: "记录页数、规则、命中数和掩码示例，不保存原始身份证、卡号或关键词。",
@@ -610,19 +610,19 @@ pdf-redact examples/sample-sensitive.pdf \
         cta_star: "在 GitHub Star / Fork", cta_releases: "查看 Releases"
       },
       en: {
-        meta_description: "PDF true redaction CLI that runs entirely on your machine, with OCR, metadata cleanup, and masked reports.",
+        meta_description: "True PDF and image redaction that runs entirely on your machine: browser workbench and CLI with OCR, pixel redaction, metadata cleanup, and masked reports.",
         nav_demo: "Demo", nav_features: "Features", nav_quickstart: "Quick start", nav_web: "Web Beta", nav_ocr: "OCR", nav_github: "GitHub",
         hero_pill: "Open source · Runs locally · True redaction",
         hero_title_1: "Remove the underlying PDF text,", hero_title_2: "not just paint over it.",
-        hero_lead: "Local PDF Redaction runs entirely on your own machine. It removes PDF text-layer matches, blacks out pixels in scans and screenshots, cleans metadata, and writes masked reports without raw secrets. Nothing is uploaded, and it works offline — for personal data, customer records, ID scans, screenshots, and internal code names.",
+        hero_lead: "Local PDF Redaction runs entirely on your own machine. Its browser workbench and CLI both remove PDF text-layer matches, OCR scans, burn image pixels, clean metadata, and write masked reports without raw secrets. Nothing is uploaded, and it works offline — for personal data, customer records, ID scans, screenshots, and internal code names.",
         cta_web: "Redact in your browser", cta_github: "Open GitHub repository", cta_desktop: "Download Windows app", cta_start: "Quick start",
         hero_note: "AGPL-3.0-or-later · Python 3.10+ · Windows desktop build includes OCR language data · CLI in English, Simplified Chinese, Spanish, French, Arabic, Russian, and Portuguese",
-        stat_local: "Files stay on your machine", stat_langs: "CLI languages", stat_ocr: "Optional scan OCR",
+        stat_local: "Files stay on your machine", stat_langs: "CLI languages", stat_ocr: "OCR for scans and images",
         demo_eyebrow: "Demo", demo_title: "Scan, locate, truly redact, and report in one command.", demo_desc: "The demo uses fully synthetic data and contains no real personal information.",
         before_label: "Before", after_label: "After",
         features_eyebrow: "Features", features_title: "Built for text that remains selectable under black boxes.",
         f1_title: "True text removal", f1_desc: "Uses PyMuPDF redaction annotations to remove matched text rather than merely covering it.",
-        f2_title: "OCR for scans and images", f2_desc: "Recognizes image-only PDFs plus PNG/JPG screenshots and photos, burns matches into pixels, and re-encodes output without EXIF.",
+        f2_title: "OCR for scans and images", f2_desc: "Recognizes image-only PDFs plus PNG/JPG screenshots and photos, burns matches into pixels, and re-encodes output without EXIF. Available in the desktop/CLI build and the browser workbench.",
         f3_title: "Validated detectors", f3_desc: "Email, Chinese mobile numbers, checksum-validated ID cards, Luhn bank cards, IPv4, and URL credentials.",
         f4_title: "Custom keywords", f4_desc: "Redact codenames, names, case numbers, contract IDs, or batch terms from a keywords file.",
         f5_title: "Masked JSON reports", f5_desc: "Stores pages, rules, counts, warnings, and masked examples—not raw ID, card, phone, or keyword values.",

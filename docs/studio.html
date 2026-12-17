@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>浏览器脱敏工作台 — Local PDF Redaction</title>
-  <meta name="description" content="在浏览器本地识别并真脱敏 PDF。文件不上传服务器，基于 MuPDF.js/WASM 删除文本层并处理相交图像像素。">
+  <meta name="description" content="在浏览器本地识别并真脱敏 PDF 与图片。文件不上传服务器，支持扫描件 OCR、删除文本层与图像像素脱敏。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2316a34a'/%3E%3Cpath d='M28 51l14 14 30-32' fill='none' stroke='white' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <style>
     :root {
@@ -120,6 +120,7 @@
     }
     .check input { margin-top: 4px; accent-color: var(--green); }
     .check small { display: block; color: var(--muted); font-size: 12px; }
+    .check.full { grid-column: 1 / -1; }
     label.field { display: grid; gap: 7px; font-size: 14px; font-weight: 750; }
     input[type="text"] {
       width: 100%; min-height: 42px; border: 1px solid var(--line); border-radius: 12px;
@@ -226,24 +227,24 @@
 
   <main class="container">
     <section class="hero">
-      <div class="pill"><span class="pill-dot"></span>浏览器 Beta · 文件不离开当前设备</div>
-      <h1>上传 PDF，<span class="gradient">在本机完成真脱敏。</span></h1>
+      <div class="pill"><span class="pill-dot"></span>浏览器版 · 文件不离开当前设备</div>
+      <h1>上传 PDF 或图片，<span class="gradient">在本机完成真脱敏。</span></h1>
       <p class="lead">
-        识别邮箱、手机号、身份证、银行卡等内容，逐项确认后通过 PDF Redaction 注解删除文本层，
-        并处理相交图像像素与常见元数据。所有解析和导出均在浏览器中完成，不需要后端上传。
+        识别邮箱、手机号、身份证、银行卡等内容，逐项确认后删除 PDF 文本层、抹除图像像素，或给图片打码后重新编码。
+        扫描件和图片由浏览器内置 OCR 识别，所有解析和导出都在当前设备完成，不需要后端上传。
       </p>
     </section>
 
     <div class="layout">
       <section class="panel" aria-labelledby="upload-title">
-        <h2 id="upload-title">1. 选择 PDF 与规则</h2>
-        <p class="sub">第一版最适合可复制文本型 PDF；扫描件 OCR、批量处理将在后续版本接入。</p>
+        <h2 id="upload-title">1. 选择文件与规则</h2>
+        <p class="sub">支持文本型 PDF、扫描件/图片型 PDF（浏览器内 OCR）以及 PNG/JPG/WebP/BMP 图片。</p>
 
         <label class="dropzone" id="dropzone" for="fileInput">
           <div class="upload-icon">⇪</div>
-          <strong>点击选择或拖入 PDF</strong>
-          <span>建议先使用敏感样例文件测试；文件仅在本地浏览器内存中处理。</span>
-          <input id="fileInput" type="file" accept=".pdf,application/pdf">
+          <strong>点击选择或拖入 PDF / 图片</strong>
+          <span>建议先用虚构样例测试；文件仅在本地浏览器内存中处理。</span>
+          <input id="fileInput" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,application/pdf,image/png,image/jpeg,image/webp,image/bmp">
         </label>
 
         <div class="file-meta" id="fileMeta">
@@ -256,6 +257,7 @@
 
         <div class="options">
           <div class="check-grid">
+            <label class="check full"><input type="checkbox" id="ocrEnabled" checked><span>扫描件 OCR（中英文）<small>对低文本 PDF 页面在浏览器内执行 OCR；首次启用约加载 10 MB 引擎与语言包，图片输入始终执行 OCR</small></span></label>
             <label class="check"><input type="checkbox" value="email" checked><span>邮箱<small>邮箱地址与域名</small></span></label>
             <label class="check"><input type="checkbox" value="phone_cn" checked><span>中国手机号<small>兼容空格、连字符和 +86</small></span></label>
             <label class="check"><input type="checkbox" value="id_card_cn" checked><span>身份证号<small>含校验位验证</small></span></label>
@@ -279,7 +281,7 @@
           <b>一直停在“加载 PDF 引擎”？</b>浏览器版需要现场下载约 10 MB 的 WASM 引擎，网络受限、浏览器内存紧张或 PDF 结构复杂时都可能卡住。可改用
           <a href="https://github.com/AI-ZH/local-pdf-redaction/releases/latest" target="_blank" rel="noopener" style="color:#fde68a;text-decoration:underline">本地桌面版</a>，或按
           <a href="https://github.com/AI-ZH/local-pdf-redaction#quick-start" target="_blank" rel="noopener" style="color:#fde68a;text-decoration:underline">README 的 CLI 用法</a>
-          在本机处理——结果一致，还支持扫描件 OCR 与附件清理。
+          在本机处理——结果一致，并支持目录批量处理与附件清理。
         </div>
       </section>
 
@@ -287,13 +289,14 @@
         <h2 id="privacy-title">隐私与边界</h2>
         <p class="sub">请在处理前阅读，避免把“画黑框”误认为彻底删除。</p>
         <ul class="privacy-list">
-          <li><span class="tick">✓</span><span><b>本地处理：</b>不会把 PDF 上传到服务器；刷新或关闭页面后，内存中的文件会释放。</span></li>
-          <li><span class="tick">✓</span><span><b>删除文本层：</b>命中文字通过 Redaction 注解移除，而不是只覆盖黑色矩形。</span></li>
-          <li><span class="tick">✓</span><span><b>图像像素：</b>与脱敏区域相交的图像像素会按 MuPDF 策略处理。</span></li>
-          <li><span class="tick">✓</span><span><b>元数据：</b>导出时尝试删除 Info 字典与 XMP Metadata。</span></li>
+          <li><span class="tick">✓</span><span><b>本地处理：</b>不会把 PDF 或图片上传到服务器；刷新或关闭页面后，内存中的文件与 OCR 结果会释放。</span></li>
+          <li><span class="tick">✓</span><span><b>删除文本层：</b>命中文字通过 PDF Redaction 注解移除，而不是只覆盖黑色矩形。</span></li>
+          <li><span class="tick">✓</span><span><b>图像像素：</b>PDF 中与脱敏区域相交的图像像素会被替换并覆以黑块；图片输入直接涂抹像素后重新编码。</span></li>
+          <li><span class="tick">✓</span><span><b>内置 OCR：</b>扫描件与图片由浏览器内的 Tesseract.js（中英文语言包）识别，不调用云端 OCR。</span></li>
+          <li><span class="tick">✓</span><span><b>元数据：</b>PDF 导出时删除 Info 字典与 XMP Metadata；图片重新编码，不保留 EXIF。</span></li>
         </ul>
         <div class="warn-box">
-          扫描件、拍照 PDF 或文字已转成曲线的文件，本 Beta 暂不执行 OCR；低文本页面会明确提示。加密 PDF、附件、表单字段和嵌入文件也需要额外检查。大文件、批量处理和 OCR 推荐使用 <a href="https://github.com/AI-ZH/local-pdf-redaction/releases/latest" target="_blank" rel="noopener" style="color:#fde68a;text-decoration:underline">本地桌面版</a>。
+          扫描件与图片依赖 OCR，复杂版式、手写体、低分辨率或旋转文字可能漏识；导出后请务必放大人工复核。加密 PDF、附件、表单字段和嵌入文件也需要额外检查。大文件、批量处理推荐使用 <a href="https://github.com/AI-ZH/local-pdf-redaction/releases/latest" target="_blank" rel="noopener" style="color:#fde68a;text-decoration:underline">本地桌面版</a>。
         </div>
         <div class="warn-box" style="border-color:rgba(96,165,250,.25);background:rgba(96,165,250,.08);color:#bfdbfe">
           本项目以 AGPL-3.0-or-later 发布，网页引擎 MuPDF.js 同样是 AGPL-3.0；如需闭源商用请见仓库的 COMMERCIAL.md。
@@ -310,11 +313,12 @@
         <div class="summary" id="summary"></div>
       </div>
       <div class="hit-groups" id="hitGroups"></div>
+      <div class="warn-box" id="reviewWarnings" style="display:none"></div>
       <div class="review-footer">
         <div class="selected-count">已选择 <strong id="selectedCount">0</strong> 项执行真脱敏</div>
         <div class="actions" style="margin:0">
           <button class="btn btn-ghost" id="selectAllBtn" type="button">全选</button>
-          <button class="btn btn-danger" id="redactBtn" type="button">生成脱敏 PDF</button>
+          <button class="btn btn-danger" id="redactBtn" type="button">生成脱敏文件</button>
         </div>
       </div>
     </section>
@@ -323,9 +327,9 @@
       <div class="result-box">
         <div class="result-icon">✓</div>
         <h2 id="result-title">3. 下载并复核</h2>
-        <p id="resultText">脱敏 PDF 已在本地生成。请打开文件搜索原敏感词、复制文本并检查页面图像，确认无误后再外发。</p>
+        <p id="resultText">脱敏文件已在本地生成。请打开文件搜索原敏感词、复制文本并检查页面图像，确认无误后再外发。</p>
         <div class="result-actions">
-          <a class="btn btn-primary" id="downloadPdf" download>下载脱敏 PDF</a>
+          <a class="btn btn-primary" id="downloadPdf" download>下载脱敏文件</a>
           <a class="btn" id="downloadReport" download>下载 JSON 报告</a>
           <button class="btn btn-ghost" id="restartBtn" type="button">处理另一个文件</button>
         </div>
@@ -337,8 +341,8 @@
     </section>
 
     <p class="footer-note">
-      基于 <a href="https://mupdf.readthedocs.io/" target="_blank" rel="noopener">MuPDF.js</a> 在浏览器端处理 ·
-      命令行/OCR 版本见 <a href="./index.html">项目官网</a> ·
+      基于 <a href="https://mupdf.readthedocs.io/" target="_blank" rel="noopener">MuPDF.js</a> 与 Tesseract.js 在浏览器端处理 ·
+      命令行/桌面版本见 <a href="./index.html">项目官网</a> ·
       <a href="https://github.com/AI-ZH/local-pdf-redaction" target="_blank" rel="noopener">GitHub 仓库</a>
     </p>
   </main>
@@ -349,6 +353,18 @@
       "https://fastly.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js",
       "https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js"
     ];
+
+    const TESSERACT_BASE = new URL("./vendor/tesseract/", document.baseURI).href;
+    const OCR_DPI = 200;
+    const OCR_MIN_TEXT = 200;
+    const IMAGE_EXT_RE = /\.(png|jpe?g|webp|bmp)$/i;
+    const IMAGE_MIME_RE = /^image\/(png|jpeg|webp|bmp)$/i;
+    const OCR_STATUS_TEXT = {
+      "loading tesseract core": "加载 OCR 核心",
+      "initializing tesseract": "初始化 OCR 核心",
+      "loading language traineddata": "加载中英文语言包",
+      "initializing api": "初始化识别接口"
+    };
 
     const RULE_META = {
       email: { label: "邮箱", className: "email", priority: 80 },
@@ -376,9 +392,10 @@
     const els = {
       dropzone: $("dropzone"), fileInput: $("fileInput"), fileMeta: $("fileMeta"),
       fileName: $("fileName"), fileSize: $("fileSize"), removeFile: $("removeFile"),
-      keywords: $("keywords"), analyzeBtn: $("analyzeBtn"),
+      keywords: $("keywords"), analyzeBtn: $("analyzeBtn"), ocrEnabled: $("ocrEnabled"),
       status: $("status"), progress: $("progress"), progressBar: $("progressBar"),
       review: $("review"), summary: $("summary"), hitGroups: $("hitGroups"),
+      reviewWarnings: $("reviewWarnings"),
       selectedCount: $("selectedCount"), selectAllBtn: $("selectAllBtn"), redactBtn: $("redactBtn"),
       result: $("result"), resultText: $("resultText"), downloadPdf: $("downloadPdf"),
       downloadReport: $("downloadReport"), reportPreview: $("reportPreview"), restartBtn: $("restartBtn"),
@@ -388,13 +405,20 @@
     const state = {
       file: null,
       buffer: null,
+      kind: "pdf",
+      image: null,
       pageCount: 0,
       hits: [],
       warnings: [],
       outputUrl: null,
       reportUrl: null,
       report: null,
-      mupdf: null
+      mupdf: null,
+      ocrWorker: null,
+      ocrLoadHandler: null,
+      ocrRecogHandler: null,
+      ocrUsed: false,
+      ocrPages: []
     };
 
     function setStatus(message, type = "") {
@@ -543,7 +567,17 @@
       ];
     }
 
-    function rectsForMatch(chars, start, end) {
+    function charRect(ch, padding) {
+      if (ch.quad) return quadRect(ch.quad, padding);
+      const r = ch.rect;
+      return [r[0] - padding, r[1] - padding, r[2] + padding, r[3] + padding];
+    }
+
+    function rectsOverlap(a, b) {
+      return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+    }
+
+    function rectsForMatch(chars, start, end, padding = 0.8) {
       const rects = [];
       let current = null;
 
@@ -554,11 +588,11 @@
 
       for (let i = start; i < end; i += 1) {
         const ch = chars[i];
-        if (!ch || !ch.quad) {
+        if (!ch || (!ch.quad && !ch.rect)) {
           flush();
           continue;
         }
-        const r = quadRect(ch.quad);
+        const r = charRect(ch, padding);
         if (!current) {
           current = r;
           continue;
@@ -595,15 +629,232 @@
       throw new Error(`PDF 引擎加载失败，请检查网络后重试。${lastError?.message || ""}`);
     }
 
+    function fileKind(file) {
+      if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") return "pdf";
+      if (IMAGE_EXT_RE.test(file.name) || IMAGE_MIME_RE.test(file.type)) return "image";
+      return null;
+    }
+
+    function baseNameOf(name) {
+      return name.replace(/\.(pdf|png|jpe?g|webp|bmp)$/i, "") || "document";
+    }
+
+    async function decodeImage(buffer, mime) {
+      const blob = new Blob([buffer], mime ? { type: mime } : undefined);
+      const url = URL.createObjectURL(blob);
+      try {
+        const img = new Image();
+        img.decoding = "async";
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = () => reject(new Error("图片无法解码，请确认是有效的 PNG/JPG/WebP/BMP 图片。"));
+          img.src = url;
+        });
+        const sourceWidth = img.naturalWidth;
+        const sourceHeight = img.naturalHeight;
+        if (!sourceWidth || !sourceHeight) throw new Error("图片尺寸无效。");
+        const MAX_SIDE = 5000;
+        const scale = Math.min(1, MAX_SIDE / Math.max(sourceWidth, sourceHeight));
+        const width = Math.max(1, Math.round(sourceWidth * scale));
+        const height = Math.max(1, Math.round(sourceHeight * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        return {
+          canvas, width, height, sourceWidth, sourceHeight,
+          resized: scale < 1, mime: mime || ""
+        };
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    let tesseractLoadPromise = null;
+    let ocrWorkerPromise = null;
+
+    function loadTesseractScript() {
+      if (window.Tesseract) return Promise.resolve(window.Tesseract);
+      if (!tesseractLoadPromise) {
+        tesseractLoadPromise = new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = `${TESSERACT_BASE}tesseract.min.js`;
+          script.async = true;
+          script.onload = () => {
+            if (window.Tesseract) resolve(window.Tesseract);
+            else reject(new Error("OCR 引擎初始化失败。"));
+          };
+          script.onerror = () => {
+            tesseractLoadPromise = null;
+            reject(new Error("OCR 引擎脚本加载失败，请检查网络后重试。"));
+          };
+          document.head.appendChild(script);
+        });
+      }
+      return tesseractLoadPromise;
+    }
+
+    async function getOcrWorker(onLoadProgress) {
+      if (state.ocrWorker) return state.ocrWorker;
+      if (!ocrWorkerPromise) {
+        ocrWorkerPromise = (async () => {
+          const Tesseract = await loadTesseractScript();
+          setStatus("正在加载 OCR 引擎与中英文语言包（首次约 10 MB）…");
+          const worker = await Tesseract.createWorker("eng+chi_sim", 1, {
+            workerPath: `${TESSERACT_BASE}worker.min.js`,
+            corePath: TESSERACT_BASE,
+            langPath: TESSERACT_BASE,
+            gzip: false,
+            logger: (m) => {
+              if (m.status === "recognizing text") {
+                if (state.ocrRecogHandler) state.ocrRecogHandler(m);
+              } else if (state.ocrLoadHandler) {
+                state.ocrLoadHandler(m);
+              }
+            },
+            errorHandler: (error) => console.warn("OCR worker error", error)
+          });
+          state.ocrWorker = worker;
+          return worker;
+        })().catch((error) => {
+          ocrWorkerPromise = null;
+          throw error;
+        });
+      }
+      state.ocrLoadHandler = onLoadProgress || null;
+      try {
+        return await ocrWorkerPromise;
+      } finally {
+        state.ocrLoadHandler = null;
+      }
+    }
+
+    async function recognizeWithWorker(worker, image, onProgress) {
+      state.ocrRecogHandler = (m) => {
+        if (onProgress) onProgress(Math.max(0, Math.min(1, m.progress || 0)));
+      };
+      try {
+        const result = await worker.recognize(image);
+        return result.data || {};
+      } finally {
+        state.ocrRecogHandler = null;
+      }
+    }
+
+    function ocrDataToChars(data) {
+      let text = "";
+      const chars = [];
+      let lastBbox = null;
+
+      const appendChar = (ch, bbox) => {
+        text += ch;
+        chars.push({ rect: [bbox.x0, bbox.y0, bbox.x1, bbox.y1] });
+      };
+      const appendBreak = () => {
+        if (!text || text.endsWith("\n")) return;
+        text += "\n";
+        chars.push(null);
+      };
+
+      for (const block of data.blocks || []) {
+        for (const para of block.paragraphs || []) {
+          for (const line of para.lines || []) {
+            let lineHasText = false;
+            for (const word of line.words || []) {
+              const wordText = String(word.text || "").replace(/\s+/g, " ").trim();
+              const wordBbox = word.bbox || line.bbox;
+              if (!wordText || !wordBbox) continue;
+              if (lineHasText && lastBbox) {
+                const prevCh = text[text.length - 1] || "";
+                if (/[A-Za-z0-9]/.test(prevCh) && /^[A-Za-z0-9]/.test(wordText)) {
+                  text += " ";
+                  chars.push({ rect: [lastBbox.x0, lastBbox.y0, lastBbox.x1, lastBbox.y1] });
+                }
+              }
+              const symbols = Array.isArray(word.symbols) && word.symbols.length ? word.symbols : null;
+              if (symbols) {
+                for (const sym of symbols) {
+                  const symText = String(sym.text || "");
+                  const bbox = sym.bbox || wordBbox;
+                  if (!symText) continue;
+                  for (const ch of symText) appendChar(ch, bbox);
+                  lastBbox = bbox;
+                  lineHasText = true;
+                }
+              } else {
+                for (const ch of wordText) appendChar(ch, wordBbox);
+                lastBbox = wordBbox;
+                lineHasText = true;
+              }
+            }
+            if (lineHasText) appendBreak();
+          }
+        }
+      }
+      return { text, chars };
+    }
+
+    function collectImageXObjects(resources, depth, state) {
+      if (!resources || depth > 4 || state.found) return;
+      let res = resources;
+      if (res.isIndirect()) res = res.resolve();
+      if (res.isNull() || !res.isDictionary()) return;
+      const xobjs = res.get("XObject");
+      if (xobjs.isNull()) return;
+      const dict = xobjs.isIndirect() ? xobjs.resolve() : xobjs;
+      if (dict.isNull() || !dict.isDictionary()) return;
+      dict.forEach((value) => {
+        if (state.found) return;
+        let obj = value;
+        if (obj.isIndirect()) obj = obj.resolve();
+        if (obj.isNull() || !obj.isDictionary()) return;
+        const subtype = obj.get("Subtype");
+        if (subtype.isNull() || !subtype.isName()) return;
+        const name = subtype.asName();
+        if (name === "Image") {
+          state.found = true;
+        } else if (name === "Form") {
+          const nested = obj.get("Resources");
+          if (!nested.isNull()) collectImageXObjects(nested, depth + 1, state);
+        }
+      });
+    }
+
+    function pageHasImage(page) {
+      try {
+        const resources = page.getObject().getInheritable("Resources");
+        if (resources.isNull()) return false;
+        const state = { found: false };
+        collectImageXObjects(resources, 0, state);
+        return state.found;
+      } catch (error) {
+        return false;
+      }
+    }
+
+    // OCR 像素坐标除以渲染倍率即为 MuPDF 页面坐标（与 toStructuredText 的 quad 同一坐标系），
+    // 直接用于 Redact 注解，applyRedactions 会按页面旋转与 MediaBox 自动换算。
+    function mapOcrRectToPage(rect, scale, maxW, maxH) {
+      const x0 = Math.max(0, Math.min(maxW, rect[0]));
+      const y0 = Math.max(0, Math.min(maxH, rect[1]));
+      const x1 = Math.max(0, Math.min(maxW, rect[2]));
+      const y1 = Math.max(0, Math.min(maxH, rect[3]));
+      return [x0 / scale, y0 / scale, x1 / scale, y1 / scale];
+    }
+
     async function analyzePdf() {
       if (!state.buffer) return;
-      const enabledRules = [...document.querySelectorAll('.check input:checked')].map((input) => input.value);
+      const enabledRules = [...document.querySelectorAll('.check-grid input[type="checkbox"]:not(#ocrEnabled):checked')].map((input) => input.value);
       const keywords = els.keywords.value.split(",");
       if (!enabledRules.length && !keywords.some((k) => k.trim())) {
         setStatus("请至少选择一个检测规则，或填写一个额外关键词。", "error");
         return;
       }
 
+      const ocrEnabled = els.ocrEnabled.checked;
       els.analyzeBtn.disabled = true;
       els.redactBtn.disabled = true;
       els.stallHelp.style.display = "none";
@@ -611,14 +862,16 @@
       setProgress(8);
       state.hits = [];
       state.warnings = [];
+      state.ocrUsed = false;
+      state.ocrPages = [];
 
       let doc = null;
       const stallTimer = window.setTimeout(() => {
         els.stallHelp.style.display = "block";
       }, 20000);
       const slowTimer = window.setTimeout(() => {
-        setStatus("耗时过长通常是网络加载 WASM、复杂 PDF 或浏览器内存限制导致。请刷新重试；大文件、扫描件或批量处理建议使用本地桌面版。", "error");
-      }, 45000);
+        setStatus("耗时较长：可能正在下载 OCR 引擎/语言包，或页面 OCR 较慢。请再稍等；若长时间无响应，可刷新重试或改用本地桌面版。", "error");
+      }, 90000);
 
       try {
         const mupdf = await loadMupdf();
@@ -632,7 +885,6 @@
 
         const pageCount = doc.countPages();
         state.pageCount = pageCount;
-        const hitMap = new Map();
 
         for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
           setStatus(`正在解析第 ${pageIndex + 1} / ${pageCount} 页…`);
@@ -652,26 +904,91 @@
               chars.push(null);
             }
           });
-
-          if (text.trim().length < 20) {
-            state.warnings.push(`第 ${pageIndex + 1} 页可提取文本很少，可能是扫描件或图片型 PDF；浏览器 Beta 暂不执行 OCR。`);
-          }
+          textPage.destroy?.();
 
           const matches = detectMatches(text, enabledRules, keywords);
+          const rectsByKey = new Map();
           for (const match of matches) {
             const rects = rectsForMatch(chars, match.start, match.end);
             if (!rects.length) continue;
+            const masked = maskValue(match.rule, match.value);
+            const key = `${match.rule}|${masked}`;
+            if (!rectsByKey.has(key)) rectsByKey.set(key, []);
+            rectsByKey.get(key).push(...rects);
             state.hits.push({
               id: `p${pageIndex + 1}-${match.start}-${match.end}-${match.rule}`,
               page: pageIndex + 1,
               rule: match.rule,
-              masked: maskValue(match.rule, match.value),
+              masked,
               rects,
-              selected: true
+              selected: true,
+              source: "text"
             });
           }
 
-          textPage.destroy?.();
+          const textLength = text.trim().length;
+          const hasImage = pageHasImage(page);
+          const needOcr = ocrEnabled && (hasImage ? textLength <= OCR_MIN_TEXT : textLength < 20);
+          if (!ocrEnabled && textLength < 20) {
+            state.warnings.push(`第 ${pageIndex + 1} 页可提取文本很少（可能是扫描件或文字已转为曲线）；未启用 OCR，已跳过。`);
+          } else if (needOcr) {
+              let worker = null;
+              try {
+                worker = await getOcrWorker((m) => {
+                  const pct = Math.round((m.progress || 0) * 100);
+                  setStatus(`正在加载 OCR 引擎：${OCR_STATUS_TEXT[m.status] || m.status || "准备中"} ${pct}%…`);
+                  setProgress(18 + ((pageIndex + (m.progress || 0)) / pageCount) * 72);
+                });
+              } catch (engineError) {
+                throw new Error(`OCR 引擎加载失败：${engineError.message || engineError}。可取消勾选“扫描件 OCR”后重试。`);
+              }
+              try {
+                setStatus(`正在 OCR 第 ${pageIndex + 1} / ${pageCount} 页…`);
+                await new Promise(requestAnimationFrame);
+                const scale = OCR_DPI / 72;
+                const pix = page.toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, false, true);
+                const pixW = pix.getWidth();
+                const pixH = pix.getHeight();
+                const pngBytes = pix.asPNG();
+                pix.destroy?.();
+                const ocrData = await recognizeWithWorker(worker, new Blob([pngBytes], { type: "image/png" }), (p) => {
+                  setStatus(`正在 OCR 第 ${pageIndex + 1} / ${pageCount} 页（${Math.round(p * 100)}%）…`);
+                  setProgress(18 + ((pageIndex + p) / pageCount) * 72);
+                });
+                const ocr = ocrDataToChars(ocrData);
+                state.ocrUsed = true;
+                if (!state.ocrPages.includes(pageIndex + 1)) state.ocrPages.push(pageIndex + 1);
+                if (!ocr.text.trim()) {
+                  state.warnings.push(`第 ${pageIndex + 1} 页 OCR 未识别出文本，可能是分辨率过低或图片模糊。`);
+                }
+                const ocrMatches = detectMatches(ocr.text, enabledRules, keywords);
+                for (const match of ocrMatches) {
+                  const rectsPx = rectsForMatch(ocr.chars, match.start, match.end, 5);
+                  if (!rectsPx.length) continue;
+                  const masked = maskValue(match.rule, match.value);
+                  const key = `${match.rule}|${masked}`;
+                  const rects = rectsPx.map((r) => mapOcrRectToPage(r, scale, pixW, pixH));
+                  const existing = rectsByKey.get(key) || [];
+                  const duplicate = rects.every((rect) => existing.some((other) => rectsOverlap(rect, other)));
+                  if (duplicate) continue;
+                  if (!rectsByKey.has(key)) rectsByKey.set(key, []);
+                  rectsByKey.get(key).push(...rects);
+                  state.hits.push({
+                    id: `p${pageIndex + 1}-ocr-${match.start}-${match.end}-${match.rule}`,
+                    page: pageIndex + 1,
+                    rule: match.rule,
+                    masked,
+                    rects,
+                    selected: true,
+                    source: "ocr"
+                  });
+                }
+              } catch (ocrError) {
+                console.error(ocrError);
+                state.warnings.push(`第 ${pageIndex + 1} 页 OCR 失败：${ocrError.message || ocrError}`);
+              }
+          }
+
           page.destroy?.();
           setProgress(18 + Math.round(((pageIndex + 1) / pageCount) * 72));
           await new Promise(requestAnimationFrame);
@@ -696,22 +1013,98 @@
       }
     }
 
+    async function analyzeImage() {
+      const enabledRules = [...document.querySelectorAll('.check-grid input[type="checkbox"]:not(#ocrEnabled):checked')].map((input) => input.value);
+      const keywords = els.keywords.value.split(",");
+      if (!enabledRules.length && !keywords.some((k) => k.trim())) {
+        setStatus("请至少选择一个检测规则，或填写一个额外关键词。", "error");
+        return;
+      }
+      if (!state.image) {
+        setStatus("图片尚未准备好，请重新选择文件。", "error");
+        return;
+      }
+
+      els.analyzeBtn.disabled = true;
+      els.redactBtn.disabled = true;
+      els.stallHelp.style.display = "none";
+      state.hits = [];
+      state.warnings = [];
+      state.pageCount = 1;
+      state.ocrUsed = false;
+      state.ocrPages = [1];
+      setProgress(8);
+
+      try {
+        setStatus("正在加载浏览器 OCR 引擎…");
+        await new Promise(requestAnimationFrame);
+        const worker = await getOcrWorker((m) => {
+          const pct = Math.round((m.progress || 0) * 100);
+          setStatus(`正在加载 OCR 引擎：${OCR_STATUS_TEXT[m.status] || m.status || "准备中"} ${pct}%…`);
+          setProgress(10 + Math.round((m.progress || 0) * 16));
+        });
+        setStatus("正在 OCR 识别图片…");
+        setProgress(26);
+        await new Promise(requestAnimationFrame);
+        const data = await recognizeWithWorker(worker, state.image.canvas, (p) => {
+          setStatus(`正在 OCR 识别图片（${Math.round(p * 100)}%）…`);
+          setProgress(26 + Math.round(p * 68));
+        });
+        const ocr = ocrDataToChars(data);
+        state.ocrUsed = true;
+        if (state.image.resized) {
+          state.warnings.push(`图片已从 ${state.image.sourceWidth}×${state.image.sourceHeight} 缩放至 ${state.image.width}×${state.image.height} 以控制内存占用。`);
+        }
+        if (!ocr.text.trim()) {
+          state.warnings.push("图片 OCR 未识别出文本，可能是分辨率过低、图片模糊或没有文字。");
+        }
+        const matches = detectMatches(ocr.text, enabledRules, keywords);
+        for (const match of matches) {
+          const rects = rectsForMatch(ocr.chars, match.start, match.end, 5);
+          if (!rects.length) continue;
+          state.hits.push({
+            id: `img-${match.start}-${match.end}-${match.rule}`,
+            page: 1,
+            pageLabel: "图片",
+            rule: match.rule,
+            masked: maskValue(match.rule, match.value),
+            rects,
+            selected: true,
+            source: "ocr"
+          });
+        }
+        setProgress(100);
+        renderReview();
+      } catch (error) {
+        console.error(error);
+        setStatus(`${error.message || "图片识别失败。"} 如多次失败，请改用本地桌面版或 CLI。`, "error");
+        setProgress(null);
+      } finally {
+        els.analyzeBtn.disabled = false;
+        setTimeout(() => setProgress(null), 500);
+      }
+    }
+
     function renderReview() {
       els.review.classList.add("show");
       els.result.classList.remove("show");
 
       const total = state.hits.length;
+      const isImage = state.kind === "image";
       const pagesWithHits = new Set(state.hits.map((h) => h.page)).size;
       els.summary.innerHTML = `
-        <span class="chip"><strong>${state.pageCount}</strong> 页</span>
+        <span class="chip"><strong>${isImage ? 1 : state.pageCount}</strong> ${isImage ? "张图片" : "页"}</span>
         <span class="chip"><strong>${total}</strong> 个候选命中</span>
-        <span class="chip"><strong>${pagesWithHits}</strong> 页包含命中</span>
+        ${isImage ? "" : `<span class="chip"><strong>${pagesWithHits}</strong> 页包含命中</span>`}
+        ${state.ocrUsed ? `<span class="chip">OCR 识别 <strong>${isImage ? "图片" : `${state.ocrPages.length} 页`}</strong></span>` : ""}
       `;
 
       if (!total) {
         els.hitGroups.innerHTML = `
           <div class="warn-box" style="margin-top:0">
-            未发现符合当前规则的文本。你仍可生成“仅清理元数据”的 PDF；如果文件是扫描件，请等待 OCR 版本或使用桌面 CLI。
+            ${isImage
+              ? "未识别到符合当前规则的文本。你仍可重新编码导出图片（会去除 EXIF 等元数据）；OCR 可能有漏识，请放大人工复核。"
+              : "未发现符合当前规则的文本。你仍可生成“仅清理元数据”的 PDF；扫描件 OCR 可能有漏识，请放大人工复核或改用桌面版。"}
           </div>`;
       } else {
         const groups = new Map();
@@ -725,7 +1118,7 @@
           const group = document.createElement("div");
           group.className = "hit-group";
           const title = document.createElement("h3");
-          title.textContent = `第 ${page} 页 · ${hits.length} 项`;
+          title.textContent = `${isImage ? "图片" : `第 ${page} 页`} · ${hits.length} 项`;
           group.appendChild(title);
 
           const list = document.createElement("div");
@@ -745,7 +1138,7 @@
 
             const pageTag = document.createElement("span");
             pageTag.className = "page-tag";
-            pageTag.textContent = `P${hit.page}`;
+            pageTag.textContent = hit.pageLabel || (hit.source === "ocr" ? `P${hit.page}·OCR` : `P${hit.page}`);
 
             const badge = document.createElement("span");
             badge.className = `badge ${RULE_META[hit.rule]?.className || ""}`;
@@ -763,11 +1156,29 @@
         }
       }
 
+      if (state.warnings.length) {
+        els.reviewWarnings.replaceChildren();
+        const title = document.createElement("b");
+        title.textContent = "需要注意";
+        const list = document.createElement("div");
+        list.style.marginTop = "4px";
+        for (const warning of state.warnings) {
+          const line = document.createElement("div");
+          line.textContent = `· ${warning}`;
+          list.appendChild(line);
+        }
+        els.reviewWarnings.append(title, list);
+        els.reviewWarnings.style.display = "block";
+      } else {
+        els.reviewWarnings.style.display = "none";
+        els.reviewWarnings.replaceChildren();
+      }
+
       updateSelectedCount();
       setStatus(
         total
-          ? `识别完成：发现 ${total} 个候选命中，请确认后生成脱敏 PDF。`
-          : "未发现符合当前规则的内容；仍可清理元数据并导出。",
+          ? `识别完成：发现 ${total} 个候选命中，请确认后生成脱敏${isImage ? "图片" : " PDF"}。`
+          : `未发现符合当前规则的内容；仍可${isImage ? "重新编码并导出图片" : "清理元数据并导出"}。`,
         total ? "success" : ""
       );
       els.review.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -775,9 +1186,14 @@
 
     function updateSelectedCount() {
       const count = state.hits.filter((h) => h.selected).length;
+      const isImage = state.kind === "image";
       els.selectedCount.textContent = String(count);
       els.redactBtn.disabled = false;
-      els.redactBtn.textContent = count > 0 ? `生成脱敏 PDF（${count} 项）` : "仅清理元数据并导出";
+      if (count > 0) {
+        els.redactBtn.textContent = isImage ? `生成脱敏图片（${count} 项）` : `生成脱敏 PDF（${count} 项）`;
+      } else {
+        els.redactBtn.textContent = isImage ? "重新编码并导出图片" : "仅清理元数据并导出";
+      }
       els.selectAllBtn.textContent = state.hits.every((h) => h.selected) && state.hits.length ? "全部取消" : "全选";
     }
 
@@ -799,18 +1215,28 @@
     function buildReport(selectedHits, outputName) {
       const byRule = {};
       for (const hit of selectedHits) byRule[hit.rule] = (byRule[hit.rule] || 0) + 1;
+      const isImage = state.kind === "image";
+      const ocrUsed = isImage || state.ocrUsed;
       return {
-        tool: "local-pdf-redaction web beta",
+        tool: "local-pdf-redaction web",
         generated_at: new Date().toISOString(),
         source_file_name: state.file.name,
         output_file_name: outputName,
-        pages: state.pageCount,
+        source_kind: state.kind,
+        pages: isImage ? 1 : state.pageCount,
         detected_candidates: state.hits.length,
         redacted_hits: selectedHits.length,
         selected_by_rule: byRule,
+        ocr: ocrUsed ? {
+          engine: "Tesseract.js 5.1.1 WASM",
+          languages: ["eng", "chi_sim"],
+          pages: state.ocrPages
+        } : null,
         warnings: state.warnings,
-        metadata_cleanup: { info_dictionary_removed: true, xmp_metadata_removed: true },
-        engine: "MuPDF.js WASM",
+        metadata_cleanup: isImage
+          ? { re_encoded: true, exif_removed: true }
+          : { info_dictionary_removed: true, xmp_metadata_removed: true },
+        engine: isImage ? "Canvas 2D + Tesseract.js WASM" : "MuPDF.js WASM + Tesseract.js WASM",
         notice: "Report intentionally excludes raw matched values. Please manually verify the output before distribution."
       };
     }
@@ -823,6 +1249,7 @@
     }
 
     async function applyRedactions() {
+      if (state.kind === "image") return applyImageRedactions();
       const selectedHits = state.hits.filter((h) => h.selected);
       els.redactBtn.disabled = true;
       setStatus(selectedHits.length ? "正在删除文本层并处理相交像素…" : "正在清理元数据并导出…");
@@ -867,7 +1294,7 @@
         sanitizeMetadata(doc);
         setProgress(90);
         const output = doc.saveToBuffer("garbage=4,compress").asUint8Array();
-        const baseName = state.file.name.replace(/\.pdf$/i, "") || "document";
+        const baseName = baseNameOf(state.file.name);
         const outputName = `${baseName}.redacted.pdf`;
         const pdfBlob = new Blob([output], { type: "application/pdf" });
         const report = buildReport(selectedHits, outputName);
@@ -880,6 +1307,7 @@
 
         els.downloadPdf.href = state.outputUrl;
         els.downloadPdf.download = outputName;
+        els.downloadPdf.textContent = "下载脱敏 PDF";
         els.downloadReport.href = state.reportUrl;
         els.downloadReport.download = `${baseName}.redaction-report.json`;
         els.reportPreview.textContent = JSON.stringify(report, null, 2);
@@ -903,43 +1331,144 @@
       }
     }
 
+    async function applyImageRedactions() {
+      const selectedHits = state.hits.filter((h) => h.selected);
+      els.redactBtn.disabled = true;
+      setStatus(selectedHits.length ? "正在涂抹图像像素并重新编码…" : "正在重新编码图片…");
+      setProgress(20);
+      try {
+        await new Promise(requestAnimationFrame);
+        const src = state.image.canvas;
+        const canvas = document.createElement("canvas");
+        canvas.width = src.width;
+        canvas.height = src.height;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(src, 0, 0);
+        ctx.fillStyle = "#000000";
+        for (const hit of selectedHits) {
+          for (const rect of hit.rects) {
+            const x0 = Math.max(0, Math.floor(rect[0]));
+            const y0 = Math.max(0, Math.floor(rect[1]));
+            const x1 = Math.min(canvas.width, Math.ceil(rect[2]));
+            const y1 = Math.min(canvas.height, Math.ceil(rect[3]));
+            if (x1 > x0 && y1 > y0) ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+          }
+        }
+        setProgress(60);
+        const isJpeg = /\.jpe?g$/i.test(state.file.name) || state.image.mime === "image/jpeg";
+        const outType = isJpeg ? "image/jpeg" : "image/png";
+        const outExt = isJpeg ? "jpg" : "png";
+        const blob = await new Promise((resolve, reject) => {
+          canvas.toBlob(
+            (result) => result ? resolve(result) : reject(new Error("图片导出失败，可能是尺寸过大。")),
+            outType,
+            isJpeg ? 0.92 : undefined
+          );
+        });
+        const baseName = baseNameOf(state.file.name);
+        const outputName = `${baseName}.redacted.${outExt}`;
+        const report = buildReport(selectedHits, outputName);
+        const reportBlob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+
+        revokeOutputUrls();
+        state.outputUrl = URL.createObjectURL(blob);
+        state.reportUrl = URL.createObjectURL(reportBlob);
+        state.report = report;
+
+        els.downloadPdf.href = state.outputUrl;
+        els.downloadPdf.download = outputName;
+        els.downloadPdf.textContent = "下载脱敏图片";
+        els.downloadReport.href = state.reportUrl;
+        els.downloadReport.download = `${baseName}.redaction-report.json`;
+        els.reportPreview.textContent = JSON.stringify(report, null, 2);
+        els.resultText.textContent = selectedHits.length
+          ? `已处理 ${selectedHits.length} 个选中命中。请放大检查脱敏图片中的黑色区域，确认无遗漏后再外发。`
+          : "已完成重新编码并导出图片（不保留 EXIF 等元数据）。若需要打码，请返回选择命中项。";
+        els.result.classList.add("show");
+        els.result.scrollIntoView({ behavior: "smooth", block: "start" });
+        setStatus("处理完成。", "success");
+        setProgress(100);
+        setTimeout(() => setProgress(null), 600);
+      } catch (error) {
+        console.error(error);
+        setStatus(error.message || "图片导出失败。", "error");
+        setProgress(null);
+      } finally {
+        els.redactBtn.disabled = false;
+      }
+    }
+
     function resetFile() {
       revokeOutputUrls();
       state.file = null;
       state.buffer = null;
+      state.kind = "pdf";
+      state.image = null;
       state.hits = [];
       state.warnings = [];
       state.pageCount = 0;
+      state.ocrUsed = false;
+      state.ocrPages = [];
       els.fileInput.value = "";
       els.fileMeta.classList.remove("show");
       els.analyzeBtn.disabled = true;
+      els.ocrEnabled.disabled = false;
       els.review.classList.remove("show");
       els.result.classList.remove("show");
+      els.downloadPdf.textContent = "下载脱敏文件";
       setStatus("");
       setProgress(null);
     }
 
-    function setFile(file, buffer) {
+    function setFile(file, buffer, kind = "pdf", image = null) {
       resetFile();
       state.file = file;
       state.buffer = buffer;
+      state.kind = kind;
+      state.image = image;
       els.fileName.textContent = file.name;
-      els.fileSize.textContent = formatBytes(file.size);
+      if (kind === "image" && image) {
+        els.fileSize.textContent = `${formatBytes(file.size)} · ${image.width}×${image.height}${image.resized ? `（原图 ${image.sourceWidth}×${image.sourceHeight}）` : ""}`;
+      } else {
+        els.fileSize.textContent = formatBytes(file.size);
+      }
       els.fileMeta.classList.add("show");
       els.analyzeBtn.disabled = false;
-      setStatus("文件已在本地就绪，点击“开始识别”。");
-      loadMupdf().catch(() => {});
+      els.ocrEnabled.disabled = kind === "image";
+      els.downloadPdf.textContent = kind === "image" ? "下载脱敏图片" : "下载脱敏 PDF";
+      setStatus(kind === "image"
+        ? "图片已在本地就绪，点击“开始识别”执行 OCR。"
+        : "文件已在本地就绪，点击“开始识别”。");
+      if (kind === "pdf") loadMupdf().catch(() => {});
+    }
+
+    async function prepareFile(file) {
+      const kind = fileKind(file);
+      if (!kind) {
+        setStatus("请选择 PDF 或 PNG/JPG/WebP/BMP 图片。", "error");
+        els.fileInput.value = "";
+        return;
+      }
+      const buffer = await file.arrayBuffer();
+      if (kind === "image") {
+        let image = null;
+        try {
+          image = await decodeImage(buffer, file.type || "");
+        } catch (error) {
+          setStatus(error.message || "图片无法解码。", "error");
+          els.fileInput.value = "";
+          return;
+        }
+        setFile(file, buffer, "image", image);
+      } else {
+        setFile(file, buffer, "pdf", null);
+      }
     }
 
     els.fileInput.addEventListener("change", async () => {
       const file = els.fileInput.files?.[0];
       if (!file) return;
-      if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
-        setStatus("请选择 PDF 文件。", "error");
-        return;
-      }
-      const buffer = await file.arrayBuffer();
-      setFile(file, buffer);
+      await prepareFile(file);
     });
 
     ["dragenter", "dragover"].forEach((eventName) => {
@@ -957,16 +1486,14 @@
     els.dropzone.addEventListener("drop", async (event) => {
       const file = event.dataTransfer?.files?.[0];
       if (!file) return;
-      if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
-        setStatus("请选择 PDF 文件。", "error");
-        return;
-      }
-      const buffer = await file.arrayBuffer();
-      setFile(file, buffer);
+      await prepareFile(file);
     });
 
     els.removeFile.addEventListener("click", resetFile);
-    els.analyzeBtn.addEventListener("click", analyzePdf);
+    els.analyzeBtn.addEventListener("click", () => {
+      if (state.kind === "image") analyzeImage();
+      else analyzePdf();
+    });
     els.redactBtn.addEventListener("click", applyRedactions);
     els.restartBtn.addEventListener("click", () => {
       resetFile();
@@ -980,6 +1507,12 @@
         if (hit) input.checked = hit.selected;
       });
       updateSelectedCount();
+    });
+
+    window.addEventListener("pagehide", () => {
+      try { state.ocrWorker?.terminate(); } catch {}
+      state.ocrWorker = null;
+      ocrWorkerPromise = null;
     });
 
     updateSelectedCount();

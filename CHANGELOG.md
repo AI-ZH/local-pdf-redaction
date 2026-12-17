@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0
+
+- Browser workbench (`docs/studio.html`) now runs OCR entirely in the browser with self-hosted Tesseract.js/WASM (`docs/vendor/tesseract/`: English + Simplified Chinese language data, no CDN or upload).
+  - Scanned or image-only PDF pages are rendered at 200 DPI, OCR'd, matched with the same rules, and redacted through PDF Redaction annotations so the underlying image pixels are replaced and covered with black boxes. OCR hits and text-layer hits on the same page are de-duplicated by geometric overlap, so repeated values are still redacted everywhere they appear.
+  - The OCR engine and language data load lazily only when a page needs OCR; all assets are local, keeping the page offline-capable after load.
+- Browser workbench accepts PNG/JPG/WebP/BMP images: OCR, per-hit confirmation, pixel blacking on Canvas, re-encoding to PNG/JPG without EXIF, and the same masked JSON report (`source_kind: image`).
+- Browser UI: OCR toggle (on by default for scanned PDFs, always on for images), OCR progress and page markers, visible warning panel, updated privacy notes and report metadata (`ocr`, `source_kind`, `metadata_cleanup`).
+- Docs: README (zh/en) and GitHub Pages updated for browser OCR/image support; corrected the English README claim that the browser build purges attachments/outlines (that remains desktop/CLI).
+
 ## 0.7.0
 
 - CLI batch processing: pass a directory as the input (`pdf-redact inbox/ -o out/`) to redact every PDF and supported image in it. Outputs keep the relative layout and use `<stem>.redacted.<ext>`.

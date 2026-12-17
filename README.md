@@ -6,28 +6,31 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](./LICENSE)
 [![Never uploaded](https://img.shields.io/badge/data-never--uploaded-purple)]()
 [![Official website](https://img.shields.io/badge/official-website-GitHub%20Pages-2ea44f)](https://ai-zh.github.io/local-pdf-redaction/)
-[![Browser beta](https://img.shields.io/badge/web-local%20PDF%20redaction-10b981)](https://ai-zh.github.io/local-pdf-redaction/studio.html)
+[![Browser workbench](https://img.shields.io/badge/web-PDF%20%26%20image%20redaction-10b981)](https://ai-zh.github.io/local-pdf-redaction/studio.html)
 
 **Permanently remove sensitive text from PDFs — not just draw black boxes over it.**
 
 🌐 Official website: <https://ai-zh.github.io/local-pdf-redaction/>  
-🧪 Browser beta: <https://ai-zh.github.io/local-pdf-redaction/studio.html>
+🧪 Browser workbench: <https://ai-zh.github.io/local-pdf-redaction/studio.html>
 
 A black rectangle can hide text visually, but the original characters may still remain in the PDF text layer and can be copied, searched, indexed, or extracted. Local PDF Redaction uses PyMuPDF redaction annotations to remove the underlying text, black out affected page pixels, clean document metadata, and produce a machine-readable report.
 
 > ⚠️ This is an early-stage tool. It helps automate redaction but does not guarantee perfect detection. Always manually review the output before sharing a document.
 
-## Browser beta
+## Browser version
 
-The GitHub Pages site includes a browser-based workbench at [`/studio.html`](https://ai-zh.github.io/local-pdf-redaction/studio.html). It uses self-hosted MuPDF.js/WebAssembly to detect matches, let users confirm them, apply PDF redaction annotations, clean common metadata, and download the result without sending the file to a server.
+The GitHub Pages site includes a browser-based workbench at [`/studio.html`](https://ai-zh.github.io/local-pdf-redaction/studio.html). It uses self-hosted MuPDF.js/WebAssembly and Tesseract.js/WebAssembly to detect matches, let users confirm them, apply PDF redaction annotations, run OCR on scanned pages, burn image pixels, re-encode images, clean common metadata, and download the result without sending the file to a server.
 
-The browser beta targets selectable-text PDFs and now also purges embedded attachments, outline entries, annotations, links and form-field values. Scanned-PDF OCR, raster-image redaction and batch processing are available in the local Sidecar/desktop build and the CLI.
+- Handles selectable-text PDFs, scanned/image-only PDFs (built-in English + Simplified Chinese OCR), and PNG/JPG/WebP/BMP image input.
+- Images are redacted by painting the matched pixels on a Canvas and re-encoding to PNG/JPG, dropping EXIF; the masked JSON report records `source_kind` and OCR usage.
+- OCR engine and language data are self-hosted under `docs/vendor/tesseract/` and loaded lazily — no CDN or cloud OCR calls. OCR can miss text depending on scan quality, rotation, and layout; review the exported file manually.
+- Batch folders, TIFF input, and deep PDF attachment/form-field cleanup remain in the local Sidecar/desktop build and CLI.
 
 > **License note:** the original project source is provided under the terms in [LICENSE](./LICENSE), but PyMuPDF, MuPDF, and MuPDF.js are distributed under AGPL-3.0/commercial dual licensing. Review those terms—or obtain an Artifex commercial license—before redistributing binaries, offering a hosted service, or using this project in proprietary software.
 
 ## Local web app / desktop Sidecar
 
-For large files, OCR, and workflows where the browser WASM build is too limited, run the Python Sidecar:
+For large files, batch folders, or deeper attachment/form-field cleanup, run the Python Sidecar:
 
 ```bash
 pip install -e .
@@ -269,6 +272,7 @@ PYTHONPATH=src python3 -m local_pdf_redaction --help
 ## Roadmap
 
 - [ ] OCR layout and language-pack improvements
+- [x] Built-in browser OCR (English/Chinese) and image-input redaction
 - [x] Batch directory processing
 - [ ] More regional PII rule packs
 - [ ] Reusable redaction templates
