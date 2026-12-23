@@ -122,11 +122,12 @@
     .check small { display: block; color: var(--muted); font-size: 12px; }
     .check.full { grid-column: 1 / -1; }
     label.field { display: grid; gap: 7px; font-size: 14px; font-weight: 750; }
-    input[type="text"] {
+    input[type="text"], textarea {
       width: 100%; min-height: 42px; border: 1px solid var(--line); border-radius: 12px;
       background: rgba(2,6,23,.55); color: var(--text); padding: 0 13px; font-size: 14px; outline: none;
     }
-    input[type="text"]:focus { border-color: rgba(52,211,153,.65); box-shadow: 0 0 0 3px rgba(52,211,153,.12); }
+    textarea { padding: 9px 13px; resize: vertical; font-family: inherit; line-height: 1.5; }
+    input[type="text"]:focus, textarea:focus { border-color: rgba(52,211,153,.65); box-shadow: 0 0 0 3px rgba(52,211,153,.12); }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
     .status { margin-top: 14px; font-size: 13px; color: var(--muted); min-height: 22px; }
     .status.error { color: #fda4af; }
@@ -302,7 +303,7 @@
           </div>
           <label class="field">
             额外关键词（可选）
-            <input id="keywords" type="text" placeholder="多个词用英文逗号分隔，例如 PROJECT-ALPHA, 内部代号">
+            <textarea id="keywords" rows="2" placeholder="多个词用逗号、分号或换行分隔，例如 PROJECT-ALPHA，内部代号"></textarea>
           </label>
         </div>
 
@@ -367,7 +368,7 @@
           <div class="preview-toolbar">
             <div>
               <b>脱敏效果预览</b>
-              <div class="preview-hint">发现漏涂或识别遗漏？在预览图上按住并拖动，画出黑色矩形即可手动补涂；可连续涂多处。</div>
+              <div class="preview-hint">发现漏涂或识别遗漏？在预览图上按住并拖动即可手动补涂。琥珀色虚线边表示尚未写入文件，应用后消失。</div>
             </div>
             <div class="preview-tools">
               <span class="manual-count" id="manualCount">手动补涂 0 处</span>
@@ -466,6 +467,7 @@
       image: null,
       pageCount: 0,
       hits: [],
+      groupMap: null,
       warnings: [],
       outputUrl: null,
       reportUrl: null,
@@ -512,12 +514,14 @@
     }
 
     function validCnId(value) {
-      const code = value.trim().toUpperCase();
+      const code = String(value || "").replace(/[\s-]/g, "").toUpperCase();
       if (!/^\d{17}[0-9X]$/.test(code)) return false;
       const year = Number(code.slice(6, 10));
       const month = Number(code.slice(10, 12));
       const day = Number(code.slice(12, 14));
-      if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+      if (year < 1900 || year > 2100) return false;
+      const date = new Date(Date.UTC(year, month - 1, day));
+      if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return false;
       let total = 0;
       for (let i = 0; i < 17; i += 1) total += Number(code[i]) * CN_ID_WEIGHTS[i];
       return CN_ID_CHECKS[total % 11] === code[17];
@@ -542,7 +546,22 @@
     function validIpv4(value) {
       const parts = value.split(".");
       if (parts.length !== 4) return false;
-      return parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255);
+      return parts.every((part) => /^\d{1,3}$/.test(part) && part === String(Number(part)) && Number(part) >= 0 && Number(part) <= 255);
+    }
+
+    function parseKeywords(raw) {
+      return [...new Set(String(raw || "").split(/[,\n;，；]+/).map((item) => item.trim()).filter(Boolean))];
+    }
+
+    function groupKeyFor(rule, value) {
+      if (!state.groupMap) state.groupMap = new Map();
+      const mapKey = `${rule}\n${value}`;
+      let id = state.groupMap.get(mapKey);
+      if (!id) {
+        id = `g${state.groupMap.size + 1}`;
+        state.groupMap.set(mapKey, id);
+      }
+      return id;
     }
 
     function maskValue(rule, value) {
@@ -556,6 +575,10 @@
         return "***";
       }
       if (rule === "url_credentials") return "***://***:***@***/***";
+      if (rule === "ipv4") {
+        const parts = value.split(".");
+        return parts.length === 4 ? `${parts[0]}.${parts[1]}.*.*` : "***";
+      }
       if (rule === "keyword") return "自定义关键词";
       return "***";
     }
@@ -735,7 +758,7 @@
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
         return {
-          canvas, width, height, sourceWidth, sourceHeight,
+          canvas, width, height, sourceWidth, sourceHeight, source: img,
           resized: scale < 1, mime: mime || ""
         };
       } finally {
@@ -918,8 +941,8 @@
     async function analyzePdf() {
       if (!state.buffer) return;
       const enabledRules = [...document.querySelectorAll('.check-grid input[type="checkbox"]:not(#ocrEnabled):checked')].map((input) => input.value);
-      const keywords = els.keywords.value.split(",");
-      if (!enabledRules.length && !keywords.some((k) => k.trim())) {
+      const keywords = parseKeywords(els.keywords.value);
+      if (!enabledRules.length && !keywords.length) {
         setStatus("请至少选择一个检测规则，或填写一个额外关键词。", "error");
         return;
       }
@@ -931,6 +954,7 @@
       setStatus("正在加载约 10 MB 的本地 PDF 引擎；首次打开可能需要一些时间…");
       setProgress(8);
       state.hits = [];
+      state.groupMap = new Map();
       state.warnings = [];
       state.ocrUsed = false;
       state.ocrPages = [];
@@ -982,11 +1006,13 @@
             const rects = rectsForMatch(chars, match.start, match.end);
             if (!rects.length) continue;
             const masked = displayValue(match);
-            const key = `${match.rule}|${masked}`;
+            const gkey = groupKeyFor(match.rule, match.value);
+            const key = `${match.rule}|${gkey}`;
             if (!rectsByKey.has(key)) rectsByKey.set(key, []);
             rectsByKey.get(key).push(...rects);
             state.hits.push({
               id: `p${pageIndex + 1}-${match.start}-${match.end}-${match.rule}`,
+              groupKey: gkey,
               page: pageIndex + 1,
               rule: match.rule,
               masked,
@@ -1036,7 +1062,8 @@
                   const rectsPx = rectsForMatch(ocr.chars, match.start, match.end, 5);
                   if (!rectsPx.length) continue;
                   const masked = displayValue(match);
-                  const key = `${match.rule}|${masked}`;
+                  const gkey = groupKeyFor(match.rule, match.value);
+                  const key = `${match.rule}|${gkey}`;
                   const rects = rectsPx.map((r) => mapOcrRectToPage(r, scale, pixW, pixH));
                   const existing = rectsByKey.get(key) || [];
                   const duplicate = rects.every((rect) => existing.some((other) => rectsOverlap(rect, other)));
@@ -1045,6 +1072,7 @@
                   rectsByKey.get(key).push(...rects);
                   state.hits.push({
                     id: `p${pageIndex + 1}-ocr-${match.start}-${match.end}-${match.rule}`,
+                    groupKey: gkey,
                     page: pageIndex + 1,
                     rule: match.rule,
                     masked,
@@ -1079,14 +1107,15 @@
           try { doc.destroy?.(); } catch {}
         }
         els.analyzeBtn.disabled = false;
+        state.groupMap = null;
         setTimeout(() => setProgress(null), 500);
       }
     }
 
     async function analyzeImage() {
       const enabledRules = [...document.querySelectorAll('.check-grid input[type="checkbox"]:not(#ocrEnabled):checked')].map((input) => input.value);
-      const keywords = els.keywords.value.split(",");
-      if (!enabledRules.length && !keywords.some((k) => k.trim())) {
+      const keywords = parseKeywords(els.keywords.value);
+      if (!enabledRules.length && !keywords.length) {
         setStatus("请至少选择一个检测规则，或填写一个额外关键词。", "error");
         return;
       }
@@ -1099,6 +1128,7 @@
       els.redactBtn.disabled = true;
       els.stallHelp.style.display = "none";
       state.hits = [];
+      state.groupMap = new Map();
       state.warnings = [];
       state.pageCount = 1;
       state.ocrUsed = false;
@@ -1134,6 +1164,7 @@
           if (!rects.length) continue;
           state.hits.push({
             id: `img-${match.start}-${match.end}-${match.rule}`,
+            groupKey: groupKeyFor(match.rule, match.value),
             page: 1,
             pageLabel: "图片",
             rule: match.rule,
@@ -1151,6 +1182,7 @@
         setProgress(null);
       } finally {
         els.analyzeBtn.disabled = false;
+        state.groupMap = null;
         setTimeout(() => setProgress(null), 500);
       }
     }
@@ -1191,7 +1223,7 @@
           // checkbox toggles every occurrence and the list reports how many.
           const distinct = new Map();
           for (const hit of hits) {
-            const key = `${hit.rule}|${hit.masked}`;
+            const key = hit.groupKey ? `${hit.rule}|${hit.groupKey}` : `${hit.rule}|${hit.masked}`;
             if (!distinct.has(key)) distinct.set(key, []);
             distinct.get(key).push(hit);
           }
@@ -1398,7 +1430,17 @@
         const y0 = Math.max(0, Math.floor(r[1]));
         const x1 = Math.min(entry.canvas.width, Math.ceil(r[2]));
         const y1 = Math.min(entry.canvas.height, Math.ceil(r[3]));
-        if (x1 > x0 && y1 > y0) ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+        if (x1 > x0 && y1 > y0) {
+          ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+          if (state.manualDirty) {
+            ctx.save();
+            ctx.strokeStyle = "#f59e0b";
+            ctx.lineWidth = Math.max(2, entry.canvas.width / 450);
+            ctx.setLineDash([8, 5]);
+            ctx.strokeRect(x0 + 1, y0 + 1, Math.max(1, x1 - x0 - 2), Math.max(1, y1 - y0 - 2));
+            ctx.restore();
+          }
+        }
       }
       if (tempPx) {
         ctx.save();
@@ -1464,9 +1506,8 @@
             pxRect[3] / entry.scaleY
           ];
           state.manualRects.push({ pageIndex: entry.pageIndex, rect });
-          state.manualDirty = true;
-          redrawPreviewPage(entry);
           refreshManualDirty();
+          redrawPreviewPage(entry);
         } else {
           redrawPreviewPage(entry);
         }
@@ -1579,9 +1620,8 @@
     }
 
     function clearPreviewForFreshRun() {
-      state.manualRects = [];
-      state.appliedManualSignature = "[]";
-      state.manualDirty = false;
+      // Keep manualRects: regenerating auto hits must never silently discard
+      // manual touch-ups. Fresh export writes them together with auto hits.
       state.previewToken += 1;
       state.previewPages = [];
       state.previewBaseBytes = null;
@@ -1615,41 +1655,42 @@
       return canvas;
     }
 
-    async function applyRedactions(options = {}) {
-      const manualUpdate = options.manualUpdate === true;
-      if (state.kind === "image") return applyImageRedactions(options);
-      const selectedHits = state.hits.filter((h) => h.selected);
-      if (!manualUpdate) {
-        clearPreviewForFreshRun();
+    function buildImageExportCanvas(selectedHits, manualRects) {
+      const width = state.image.sourceWidth || state.image.width;
+      const height = state.image.sourceHeight || state.image.height;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(state.image.source || state.image.canvas, 0, 0, width, height);
+      const sx = width / state.image.width;
+      const sy = height / state.image.height;
+      ctx.fillStyle = "#000000";
+      for (const hit of selectedHits) {
+        for (const rect of hit.rects) {
+          fillImageRect(ctx, [rect[0] * sx, rect[1] * sy, rect[2] * sx, rect[3] * sy], width, height);
+        }
       }
-      state.previewBusy = manualUpdate;
-      els.redactBtn.disabled = true;
-      if (manualUpdate) {
-        updateManualControls();
-        setStatus("正在把手动涂黑写入 PDF…");
-      } else {
-        setStatus(selectedHits.length ? "正在删除文本层并处理相交像素…" : "正在清理元数据并导出…");
+      for (const item of manualRects || []) {
+        if (item.pageIndex !== 0) continue;
+        const r = item.rect;
+        fillImageRect(ctx, [r[0] * sx, r[1] * sy, r[2] * sx, r[3] * sy], width, height);
       }
-      setProgress(12);
+      return canvas;
+    }
 
-      let doc = null;
-      let failureMessage = null;
+    async function buildAutoPdf(selectedHits) {
+      const mupdf = await loadMupdf();
+      const doc = mupdf.Document.openDocument(state.buffer.slice(0), "application/pdf").asPDF();
+      if (!doc) throw new Error("当前文件不是有效的 PDF。");
       try {
-        const mupdf = await loadMupdf();
-        doc = mupdf.Document.openDocument(state.buffer.slice(0), "application/pdf").asPDF();
         if (doc.needsPassword()) throw new Error("加密 PDF 暂不支持。");
-
         const byPage = new Map();
         for (const hit of selectedHits) {
           if (!byPage.has(hit.page - 1)) byPage.set(hit.page - 1, []);
           byPage.get(hit.page - 1).push(hit);
-        }
-        const manualByPage = new Map();
-        if (manualUpdate) {
-          for (const item of state.manualRects) {
-            if (!manualByPage.has(item.pageIndex)) manualByPage.set(item.pageIndex, []);
-            manualByPage.get(item.pageIndex).push(item.rect);
-          }
         }
         const addRedactionRect = (page, rect) => {
           const annot = page.createAnnotation("Redact");
@@ -1661,48 +1702,110 @@
           } catch {}
           annot.update();
         };
-
         const pageCount = doc.countPages();
         for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
           const page = doc.loadPage(pageIndex);
-          const manualRects = manualByPage.get(pageIndex) || [];
           for (const hit of byPage.get(pageIndex) || []) {
             for (const rect of hit.rects) addRedactionRect(page, rect);
           }
-          for (const rect of manualRects) addRedactionRect(page, rect);
-          if (byPage.has(pageIndex) || manualRects.length) {
-            // black_boxes=true, images=PIXELS(2), line_art=REMOVE_IF_TOUCHED(2), text=REMOVE(0)
-            page.applyRedactions(true, 2, 2, 0);
-          }
+          if (byPage.has(pageIndex)) page.applyRedactions(true, 2, 2, 0);
           page.destroy?.();
           setProgress(18 + Math.round(((pageIndex + 1) / pageCount) * 68));
           if (pageIndex % 5 === 4) await new Promise(requestAnimationFrame);
         }
-
         sanitizeMetadata(doc);
         setProgress(90);
-        const output = doc.saveToBuffer("garbage=4,compress").asUint8Array();
+        return doc.saveToBuffer("garbage=4,compress").asUint8Array();
+      } finally {
+        try { doc.destroy?.(); } catch {}
+      }
+    }
+
+    async function applyManualRectsToPdf(basePdfBytes) {
+      if (!state.manualRects.length) return basePdfBytes.slice();
+      const mupdf = await loadMupdf();
+      const doc = mupdf.Document.openDocument(basePdfBytes.slice(0), "application/pdf").asPDF();
+      try {
+        if (!doc || doc.needsPassword()) throw new Error("基础 PDF 无法打开。");
+        const manualByPage = new Map();
+        for (const item of state.manualRects) {
+          if (!manualByPage.has(item.pageIndex)) manualByPage.set(item.pageIndex, []);
+          manualByPage.get(item.pageIndex).push(item.rect);
+        }
+        const pageIndices = [...manualByPage.keys()].sort((a, b) => a - b);
+        for (const pageIndex of pageIndices) {
+          if (pageIndex < 0 || pageIndex >= doc.countPages()) continue;
+          const page = doc.loadPage(pageIndex);
+          for (const rect of manualByPage.get(pageIndex)) {
+            const annot = page.createAnnotation("Redact");
+            annot.setRect(rect);
+            try {
+              annot.setInteriorColor([0, 0, 0]);
+              annot.setColor([0, 0, 0]);
+              annot.setBorderWidth(0);
+            } catch {}
+            annot.update();
+          }
+          page.applyRedactions(true, 2, 2, 0);
+          page.destroy?.();
+          await new Promise(requestAnimationFrame);
+        }
+        sanitizeMetadata(doc);
+        setProgress(90);
+        return doc.saveToBuffer("garbage=4,compress").asUint8Array();
+      } finally {
+        try { doc.destroy?.(); } catch {}
+      }
+    }
+
+    async function applyRedactions(options = {}) {
+      const manualUpdate = options.manualUpdate === true;
+      if (state.kind === "image") return applyImageRedactions(options);
+      const selectedHits = state.hits.filter((h) => h.selected);
+      if (!manualUpdate) clearPreviewForFreshRun();
+      state.previewBusy = manualUpdate;
+      els.redactBtn.disabled = true;
+      if (manualUpdate) {
+        updateManualControls();
+        setStatus("正在把手动涂黑写入 PDF…");
+      } else {
+        setStatus(selectedHits.length ? "正在删除文本层并处理相交像素…" : "正在清理元数据并导出…");
+      }
+      setProgress(12);
+
+      let failureMessage = null;
+      try {
+        let output;
+        if (manualUpdate) {
+          if (!state.previewBaseBytes) throw new Error("预览底图尚未准备好，请重新生成文件。");
+          output = await applyManualRectsToPdf(state.previewBaseBytes);
+        } else {
+          const autoBytes = await buildAutoPdf(selectedHits);
+          state.previewBaseBytes = autoBytes.slice();
+          output = state.manualRects.length ? await applyManualRectsToPdf(autoBytes) : autoBytes;
+        }
+
         const baseName = baseNameOf(state.file.name);
         const outputName = `${baseName}.redacted.pdf`;
-        const manualCount = manualUpdate ? state.manualRects.length : 0;
+        const manualCount = state.manualRects.length;
         const report = buildReport(selectedHits, outputName, manualCount);
         const pdfBlob = new Blob([output], { type: "application/pdf" });
-        if (!manualUpdate) state.previewBaseBytes = output.slice();
         publishOutput(pdfBlob, outputName, baseName, report);
 
+        state.appliedManualSignature = manualSignature();
+        state.manualDirty = false;
+        for (const entry of state.previewPages) redrawPreviewPage(entry);
         if (!manualUpdate) {
-          state.appliedManualSignature = "[]";
-          state.manualDirty = false;
-          els.resultText.textContent = selectedHits.length
-            ? `已处理 ${selectedHits.length} 个选中命中。请在下方预览中检查效果；发现漏涂可按住拖动补涂，再下载。`
-            : "已完成常见元数据清理并重新保存 PDF。可在下方预览并手动涂黑需要隐藏的区域，或返回选择命中项。";
+          els.resultText.textContent = manualCount
+            ? `已处理 ${selectedHits.length} 个选中命中，并保留 ${manualCount} 处手动补涂。请在下方预览中检查效果，确认无误后下载。`
+            : selectedHits.length
+              ? `已处理 ${selectedHits.length} 个选中命中。请在下方预览中检查效果；发现漏涂可按住拖动补涂，再下载。`
+              : "已完成常见元数据清理并重新保存 PDF。可在下方预览并手动涂黑需要隐藏的区域，或返回选择命中项。";
           els.result.classList.add("show");
           els.result.scrollIntoView({ behavior: "smooth", block: "start" });
         } else {
-          state.appliedManualSignature = manualSignature();
-          state.manualDirty = false;
-          els.resultText.textContent = state.manualRects.length
-            ? `已处理 ${selectedHits.length} 个选中命中，并额外手动补涂 ${state.manualRects.length} 处。可继续检查预览，确认无误后下载。`
+          els.resultText.textContent = manualCount
+            ? `已处理 ${selectedHits.length} 个选中命中，并额外手动补涂 ${manualCount} 处。可继续检查预览，确认无误后下载。`
             : "已更新导出文件（手动涂黑已撤销）。请继续检查预览，确认无误后下载。";
         }
         setStatus(manualUpdate ? "手动涂黑已写入，导出文件已更新。" : "处理完成。", "success");
@@ -1716,9 +1819,6 @@
         setProgress(null);
         if (!manualUpdate) els.previewLoading.textContent = `生成失败：${failureMessage}`;
       } finally {
-        if (doc) {
-          try { doc.destroy?.(); } catch {}
-        }
         els.redactBtn.disabled = false;
         state.previewBusy = false;
         updateManualControls();
@@ -1742,23 +1842,8 @@
       let failureMessage = null;
       try {
         await new Promise(requestAnimationFrame);
-        let base = manualUpdate ? state.previewBaseCanvas : null;
-        if (!base) {
-          base = buildImageBaseCanvas(selectedHits);
-          if (!manualUpdate) state.previewBaseCanvas = base;
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = base.width;
-        canvas.height = base.height;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        ctx.drawImage(base, 0, 0);
-        ctx.fillStyle = "#000000";
-        const manualCount = manualUpdate ? state.manualRects.length : 0;
-        if (manualUpdate) {
-          for (const item of state.manualRects) {
-            if (item.pageIndex === 0) fillImageRect(ctx, item.rect, canvas.width, canvas.height);
-          }
-        }
+        if (!manualUpdate) state.previewBaseCanvas = buildImageBaseCanvas(selectedHits);
+        const canvas = buildImageExportCanvas(selectedHits, state.manualRects);
         setProgress(60);
         const isJpeg = /\.jpe?g$/i.test(state.file.name) || state.image.mime === "image/jpeg";
         const outType = isJpeg ? "image/jpeg" : "image/png";
@@ -1770,25 +1855,28 @@
             isJpeg ? 0.92 : undefined
           );
         });
+        canvas.width = 0;
+        canvas.height = 0;
         const baseName = baseNameOf(state.file.name);
         const outputName = `${baseName}.redacted.${outExt}`;
+        const manualCount = state.manualRects.length;
         const report = buildReport(selectedHits, outputName, manualCount);
         publishOutput(blob, outputName, baseName, report);
 
+        state.appliedManualSignature = manualSignature();
+        state.manualDirty = false;
+        for (const entry of state.previewPages) redrawPreviewPage(entry);
         if (!manualUpdate) {
-          state.appliedManualSignature = "[]";
-          state.manualDirty = false;
+          const manualNote = manualCount ? `，并保留 ${manualCount} 处手动补涂` : "";
           els.resultText.textContent = selectedHits.length
-            ? `已处理 ${selectedHits.length} 个选中命中。请在下方预览中检查黑色区域；发现漏涂可按住拖动补涂，再下载。`
-            : "已完成重新编码并生成图片预览（不保留 EXIF 等元数据）。可在预览中手动涂黑需要隐藏的区域。";
+            ? `已处理 ${selectedHits.length} 个选中命中${manualNote}（按原图分辨率导出）。请在下方预览中检查黑色区域，确认无误后下载。`
+            : `已按原图分辨率重新编码并生成预览（不保留 EXIF 等元数据）${manualNote}。可在预览中手动涂黑需要隐藏的区域。`;
           els.result.classList.add("show");
           els.result.scrollIntoView({ behavior: "smooth", block: "start" });
         } else {
-          state.appliedManualSignature = manualSignature();
-          state.manualDirty = false;
-          els.resultText.textContent = state.manualRects.length
-            ? `已处理 ${selectedHits.length} 个选中命中，并额外手动补涂 ${state.manualRects.length} 处。可继续检查预览，确认无误后下载。`
-            : "已更新导出图片（手动涂黑已撤销）。请继续检查预览，确认无误后下载。";
+          els.resultText.textContent = manualCount
+            ? `已处理 ${selectedHits.length} 个选中命中，并额外手动补涂 ${manualCount} 处（原图分辨率）。可继续检查预览，确认无误后下载。`
+            : "已更新导出图片（手动涂黑已撤销，原图分辨率）。请继续检查预览，确认无误后下载。";
         }
         setStatus(manualUpdate ? "手动涂黑已写入，导出图片已更新。" : "处理完成。", "success");
         setProgress(100);
@@ -1815,6 +1903,7 @@
       state.kind = "pdf";
       state.image = null;
       state.hits = [];
+      state.groupMap = null;
       state.warnings = [];
       state.pageCount = 0;
       state.ocrUsed = false;
@@ -1938,15 +2027,15 @@
       if (state.previewBusy) return;
       const removed = state.manualRects.pop();
       if (!removed) return;
+      refreshManualDirty();
       const entry = state.previewPages.find((item) => item.pageIndex === removed.pageIndex);
       if (entry) redrawPreviewPage(entry);
-      refreshManualDirty();
     });
     els.clearManualBtn.addEventListener("click", () => {
       if (state.previewBusy || !state.manualRects.length) return;
       state.manualRects = [];
-      for (const entry of state.previewPages) redrawPreviewPage(entry);
       refreshManualDirty();
+      for (const entry of state.previewPages) redrawPreviewPage(entry);
     });
     els.downloadPdf.addEventListener("click", (event) => {
       if (state.previewBusy || state.manualDirty) {

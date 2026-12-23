@@ -43,8 +43,9 @@
     .check input{accent-color:var(--green);margin-top:4px}.check small{display:block;color:var(--muted);font-size:12px}
     .check small.bad{color:#fda4af}.check small.ok{color:#6ee7b7}
     .field{display:grid;gap:7px;margin-top:14px;font-weight:750;font-size:14px}
-    input[type=text],select{width:100%;min-height:42px;border:1px solid var(--line);border-radius:12px;background:rgba(2,6,23,.55);color:var(--text);padding:0 12px;font-size:14px;outline:none}
-    input[type=text]:focus,select:focus{border-color:rgba(52,211,153,.65);box-shadow:0 0 0 3px rgba(52,211,153,.12)}
+    input[type=text],textarea,select{width:100%;min-height:42px;border:1px solid var(--line);border-radius:12px;background:rgba(2,6,23,.55);color:var(--text);padding:0 12px;font-size:14px;outline:none}
+    textarea{padding:9px 12px;resize:vertical;font-family:inherit}
+    input[type=text]:focus,textarea:focus,select:focus{border-color:rgba(52,211,153,.65);box-shadow:0 0 0 3px rgba(52,211,153,.12)}
     .ocr{margin-top:16px;padding:14px;border:1px solid rgba(96,165,250,.24);background:rgba(96,165,250,.07);border-radius:14px;display:grid;gap:11px}
     .ocr .check{border:0;background:transparent;padding:0}
     .ocr-row{display:grid;grid-template-columns:1fr 120px;gap:10px}
@@ -122,7 +123,7 @@
       </div>
 
       <label class="field">额外关键词
-        <input id="keywords" type="text" placeholder="多个词用逗号分隔，例如 PROJECT-ALPHA, 内部代号">
+        <textarea id="keywords" rows="2" placeholder="多个词用逗号、分号或换行分隔，例如 PROJECT-ALPHA，内部代号"></textarea>
       </label>
 
       <div class="ocr">
@@ -350,7 +351,7 @@ function render(data){
     const distinct=new Map();
     hits.forEach(h=>{
       const display = h.rule === 'keyword' && h.keyword ? `「${h.keyword}」` : h.masked;
-      const key=`${h.rule}|${display}`;
+      const key=h.groupKey ? `${h.rule}|${h.groupKey}` : `${h.rule}|${display}`;
       if(!distinct.has(key)) distinct.set(key,{display, hits:[]});
       distinct.get(key).hits.push(h);
     });

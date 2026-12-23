@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1
+
+- Grouping identical hits in both the browser workbench and the desktop/Sidecar workbench now uses the exact matched value (via opaque per-run group IDs; raw values are never stored on hits or written to reports) instead of the masked display string. Two different emails, phone numbers, or IP addresses that happen to share a mask no longer collapse into one row. Browser IPv4 hits now display `a.b.*.*` masks.
+- Keyword input parsing is consistent: browser workbench now accepts Chinese and English commas, semicolons, and newlines (matching desktop/Sidecar), deduplicates entries, and uses a multi-line textarea for pasted lists.
+- Browser CN ID validation now strips spaces/hyphens and checks real calendar dates (matching Python), and browser IPv4 validation rejects leading zeros. A Node↔Python parity test locks validator and masking behavior together.
+- Browser image export no longer downsamples images larger than 5000px: OCR and preview still use a bounded working canvas to control memory, but exported PNG/JPG files use the original full resolution with proportionally scaled auto and manual redaction rectangles.
+- Regenerating after changing selected hits now preserves existing manual touch-ups and includes them in the new export instead of silently clearing them. Unapplied manual boxes are marked with an amber dashed outline until written to the file. PDF manual updates rebuild from the auto-redacted base and only process pages that contain manual boxes.
+- Python core (CLI and Sidecar/desktop) native-text matching now uses character-level bounding boxes from `rawdict` instead of whole-word boxes, so a short keyword inside a longer token redacts only the matched characters. Sidecar hit rectangles are merged per match to keep payloads compact.
+
 ## 0.9.0
 
 - Browser workbench now provides an in-page preview after generating a redacted image or PDF, so users no longer need to download the file to inspect it.

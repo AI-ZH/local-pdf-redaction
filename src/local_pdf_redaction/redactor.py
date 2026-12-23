@@ -170,12 +170,51 @@ def looks_like_scanned_page(page: pymupdf.Page, native_text: str) -> bool:
 def _page_text_and_word_spans(
     page: pymupdf.Page,
 ) -> tuple[str, list[tuple[int, int, pymupdf.Rect]]]:
-    """Build page text while retaining word bounding boxes.
+    """Build page text while retaining character-level bounding boxes.
 
-    PyMuPDF's get_text("words") returns coordinates for each extracted word.
-    Joining words with spaces lets detectors match values split by line breaks,
-    while the span map lets us locate every involved word rectangle.
+    Character boxes let a short keyword inside a longer token redact only the
+    matched characters rather than the whole word. Synthetic spaces/newlines
+    carry no span box, so they never create black boxes over blank gaps.
     """
+    try:
+        raw = page.get_text("rawdict", sort=True)
+    except Exception:
+        raw = None
+    if isinstance(raw, dict):
+        parts: list[str] = []
+        spans: list[tuple[int, int, pymupdf.Rect]] = []
+        cursor = 0
+        for block in raw.get("blocks", []):
+            if block.get("type", 0) != 0:
+                continue
+            for line in block.get("lines", []):
+                prev_rect: pymupdf.Rect | None = None
+                for span in line.get("spans", []):
+                    size = float(span.get("size") or 10)
+                    for ch in span.get("chars", []):
+                        c = ch.get("c") or ""
+                        if not c or "bbox" not in ch:
+                            continue
+                        rect = pymupdf.Rect(ch["bbox"])
+                        if (
+                            prev_rect is not None
+                            and parts
+                            and not parts[-1].isspace()
+                            and not c.isspace()
+                            and rect.x0 - prev_rect.x1 > max(1.0, 0.2 * size)
+                        ):
+                            parts.append(" ")
+                            cursor += 1
+                        start = cursor
+                        parts.append(c)
+                        cursor += len(c)
+                        spans.append((start, cursor, rect))
+                        prev_rect = rect
+                parts.append("\n")
+                cursor += 1
+        text = "".join(parts)
+        if text.strip():
+            return text, spans
     return _words_to_text_and_spans(_extract_words(page))
 
 
@@ -342,7 +381,7 @@ def analyze_document(
             if masked not in examples and len(examples) < 3:
                 examples.append(masked)
 
-            # Merge only the word boxes of this single match. Merging across
+            # Merge only the character boxes of this single match. Merging across
             # distinct hits can union adjacent lines into one large rectangle
             # whose left edge covers another line's label text.
             match_rects = _merge_rects(

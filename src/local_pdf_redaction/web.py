@@ -37,6 +37,7 @@ from .redactor import (
     EncryptedPDFError,
     OCRError,
     PDFRedactorError,
+    _merge_rects,
     _ocr_text_and_word_spans,
     _page_text_and_word_spans,
     _rects_for_span,
@@ -178,7 +179,8 @@ def _rules_from_fields(fields: dict[str, list[str]]) -> list[str]:
 
 
 def _split_keywords(raw: str) -> list[str]:
-    return [item.strip() for item in re.split(r"[,\n;，；]", raw or "") if item.strip()]
+    parts = [item.strip() for item in re.split(r"[,\n;，；]", raw or "") if item.strip()]
+    return list(dict.fromkeys(parts))
 
 
 def detect_upload_kind(filename: str, content: bytes) -> str | None:
@@ -248,6 +250,11 @@ def analyze_pdf_bytes(
     page_reports: list[dict[str, Any]] = []
     warnings: list[str] = []
 
+    # Map exact (rule, value) pairs to opaque sequential IDs for UI grouping.
+    # Raw values are never stored on hits or written to reports, and two
+    # different values that share a mask never collapse into one group.
+    group_ids: dict[tuple[str, str], str] = {}
+
     try:
         if doc.needs_pass:
             raise EncryptedPDFError("encrypted PDF")
@@ -270,9 +277,14 @@ def analyze_pdf_bytes(
             examples: dict[str, list[str]] = {}
 
             for match_index, match in enumerate(matches):
-                rects = _rects_for_span(spans, match.start, match.end)
+                rects = _merge_rects(_rects_for_span(spans, match.start, match.end))
                 if not rects:
                     continue
+                exact_key = (match.rule, match.value)
+                group_key = group_ids.get(exact_key)
+                if group_key is None:
+                    group_key = f"g{len(group_ids) + 1}"
+                    group_ids[exact_key] = group_key
 
                 masked = mask_value(match.rule, match.value)
                 rule_counts[match.rule] = rule_counts.get(match.rule, 0) + 1
@@ -282,6 +294,7 @@ def analyze_pdf_bytes(
 
                 hit = {
                     "id": f"p{page_index + 1}-{match_index}-{match.rule}-{uuid.uuid4().hex[:8]}",
+                    "groupKey": group_key,
                     "page": page_index + 1,
                     "rule": match.rule,
                     "masked": masked,

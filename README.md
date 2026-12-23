@@ -23,6 +23,8 @@ The GitHub Pages site includes a browser-based workbench at [`/studio.html`](htt
 
 - Handles selectable-text PDFs, scanned/image-only PDFs (built-in English + Simplified Chinese OCR), and PNG/JPG/WebP/BMP image input.
 - After generating, the workbench shows an in-page preview: drag on the preview to paint black rectangles over anything OCR missed, with undo and clear. Only “Apply blackout and update file” writes these manual boxes into the export (true PDF redaction annotations, or image pixels); the report records `manual_redactions`.
+- Hit groups merge only exact identical values on a page; keywords accept Chinese/English commas, semicolons, or newlines; images wider than 5000px still export at full original resolution. The Python core (CLI/desktop) uses character-level boxes so sub-word keyword hits do not black out adjacent characters.
+
 - Images are redacted by painting the matched pixels on a Canvas and re-encoding to PNG/JPG, dropping EXIF; the masked JSON report records `source_kind` and OCR usage.
 - OCR engine and language data are self-hosted under `docs/vendor/tesseract/` and loaded lazily — no CDN or cloud OCR calls. OCR can miss text depending on scan quality, rotation, and layout; review the exported file manually.
 - Batch folders, TIFF input, and deep PDF attachment/form-field cleanup remain in the local Sidecar/desktop build and CLI.
