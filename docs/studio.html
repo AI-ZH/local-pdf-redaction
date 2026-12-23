@@ -211,9 +211,11 @@
     .preview-page-label { color: var(--muted); font-size: 12px; font-weight: 700; }
     .preview-page canvas {
       display: block; width: 100%; height: auto; border-radius: 8px; background: #fff;
-      cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none;
+      cursor: default; touch-action: pan-y; user-select: none; -webkit-user-select: none;
       box-shadow: 0 8px 24px rgba(0,0,0,.25);
     }
+    .preview-stage.drawing .preview-page canvas { cursor: crosshair; touch-action: none; }
+    .btn.is-on { border-color: rgba(52,211,153,.55); color: #a7f3d0; background: rgba(52,211,153,.1); }
     .preview-empty { color: var(--muted); font-size: 13px; text-align: center; padding: 28px 8px; }
     .preview-status { margin-top: 9px; min-height: 18px; font-size: 12px; color: var(--muted); }
     .preview-status.warn { color: #fde68a; }
@@ -368,10 +370,11 @@
           <div class="preview-toolbar">
             <div>
               <b>脱敏效果预览</b>
-              <div class="preview-hint">发现漏涂或识别遗漏？在预览图上按住并拖动即可手动补涂。琥珀色虚线边表示尚未写入文件，应用后消失。</div>
+              <div class="preview-hint" id="previewHint">发现漏涂或识别遗漏？在预览图上按住并拖动即可手动补涂。琥珀色虚线边表示尚未写入文件，应用后消失。</div>
             </div>
             <div class="preview-tools">
               <span class="manual-count" id="manualCount">手动补涂 0 处</span>
+              <button class="btn small btn-ghost is-on" id="drawModeBtn" type="button" aria-pressed="true">手动画框：开</button>
               <button class="btn small btn-ghost" id="undoManualBtn" type="button" disabled>撤销</button>
               <button class="btn small btn-ghost" id="clearManualBtn" type="button" disabled>清空</button>
               <button class="btn small btn-primary" id="applyManualBtn" type="button" disabled>应用涂黑并更新文件</button>
@@ -420,6 +423,10 @@
       "loading language traineddata": "加载中英文语言包",
       "initializing api": "初始化识别接口"
     };
+    // Touch devices scroll the page by swiping; drawing on the preview canvas
+    // must be opted in there so a scroll gesture never blocks scrolling or
+    // leaves an accidental redaction box behind.
+    const COARSE_POINTER = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
     const RULE_META = {
       email: { label: "邮箱", className: "email", priority: 80 },
@@ -456,6 +463,7 @@
       downloadReport: $("downloadReport"), reportPreview: $("reportPreview"), restartBtn: $("restartBtn"),
       previewPanel: $("previewPanel"), previewStage: $("previewStage"), previewPages: $("previewPages"),
       previewLoading: $("previewLoading"), previewStatus: $("previewStatus"), manualCount: $("manualCount"),
+      previewHint: $("previewHint"), drawModeBtn: $("drawModeBtn"),
       undoManualBtn: $("undoManualBtn"), clearManualBtn: $("clearManualBtn"), applyManualBtn: $("applyManualBtn"),
       stallHelp: $("stallHelp")
     };
@@ -479,6 +487,10 @@
       manualRects: [],
       appliedManualSignature: "[]",
       manualDirty: false,
+      // Signature of the hit selection the current preview base / output was
+      // generated from. Null until the first generation for this file.
+      outputSelectionSignature: null,
+      drawMode: !COARSE_POINTER,
       previewBusy: false,
       mupdf: null,
       ocrWorker: null,
@@ -562,6 +574,16 @@
         state.groupMap.set(mapKey, id);
       }
       return id;
+    }
+
+    function groupValueFor(match) {
+      // Keyword matching is case-insensitive, so one typed keyword can match
+      // "alpha", "Alpha" and "ALPHA". Group those under the normalized typed
+      // keyword instead of splitting them by the source casing. Other rules
+      // still group by the exact matched value so two different values that
+      // share a mask never collapse into one row.
+      if (match.rule === "keyword" && match.keyword) return match.keyword.trim().toLowerCase();
+      return match.value;
     }
 
     function maskValue(rule, value) {
@@ -955,6 +977,8 @@
       setProgress(8);
       state.hits = [];
       state.groupMap = new Map();
+      // A fresh analysis invalidates any previously generated output/preview.
+      state.outputSelectionSignature = null;
       state.warnings = [];
       state.ocrUsed = false;
       state.ocrPages = [];
@@ -1006,7 +1030,7 @@
             const rects = rectsForMatch(chars, match.start, match.end);
             if (!rects.length) continue;
             const masked = displayValue(match);
-            const gkey = groupKeyFor(match.rule, match.value);
+            const gkey = groupKeyFor(match.rule, groupValueFor(match));
             const key = `${match.rule}|${gkey}`;
             if (!rectsByKey.has(key)) rectsByKey.set(key, []);
             rectsByKey.get(key).push(...rects);
@@ -1062,7 +1086,7 @@
                   const rectsPx = rectsForMatch(ocr.chars, match.start, match.end, 5);
                   if (!rectsPx.length) continue;
                   const masked = displayValue(match);
-                  const gkey = groupKeyFor(match.rule, match.value);
+                  const gkey = groupKeyFor(match.rule, groupValueFor(match));
                   const key = `${match.rule}|${gkey}`;
                   const rects = rectsPx.map((r) => mapOcrRectToPage(r, scale, pixW, pixH));
                   const existing = rectsByKey.get(key) || [];
@@ -1129,6 +1153,8 @@
       els.stallHelp.style.display = "none";
       state.hits = [];
       state.groupMap = new Map();
+      // A fresh analysis invalidates any previously generated output/preview.
+      state.outputSelectionSignature = null;
       state.warnings = [];
       state.pageCount = 1;
       state.ocrUsed = false;
@@ -1164,7 +1190,7 @@
           if (!rects.length) continue;
           state.hits.push({
             id: `img-${match.start}-${match.end}-${match.rule}`,
-            groupKey: groupKeyFor(match.rule, match.value),
+            groupKey: groupKeyFor(match.rule, groupValueFor(match)),
             page: 1,
             pageLabel: "图片",
             rule: match.rule,
@@ -1303,14 +1329,20 @@
     function updateSelectedCount() {
       const count = state.hits.filter((h) => h.selected).length;
       const isImage = state.kind === "image";
+      const stale = isSelectionStale();
       els.selectedCount.textContent = String(count);
       els.redactBtn.disabled = false;
       if (count > 0) {
-        els.redactBtn.textContent = isImage ? `生成脱敏图片（${count} 处）` : `生成脱敏 PDF（${count} 处）`;
+        els.redactBtn.textContent = stale
+          ? `重新生成脱敏${isImage ? "图片" : " PDF"}（${count} 处）`
+          : isImage ? `生成脱敏图片（${count} 处）` : `生成脱敏 PDF（${count} 处）`;
       } else {
-        els.redactBtn.textContent = isImage ? "重新编码并导出图片" : "仅清理元数据并导出";
+        els.redactBtn.textContent = isImage
+          ? (stale ? "重新生成（仅重新编码图片）" : "重新编码并导出图片")
+          : (stale ? "重新生成（仅清理元数据）" : "仅清理元数据并导出");
       }
       els.selectAllBtn.textContent = state.hits.every((h) => h.selected) && state.hits.length ? "全部取消" : "全选";
+      updateManualControls();
     }
 
     function sanitizeMetadata(doc) {
@@ -1374,21 +1406,48 @@
       return JSON.stringify(state.manualRects);
     }
 
+    function selectionSignature() {
+      return state.hits.filter((hit) => hit.selected).map((hit) => hit.id).join("|");
+    }
+
+    function isSelectionStale() {
+      return state.outputSelectionSignature !== null && selectionSignature() !== state.outputSelectionSignature;
+    }
+
+    function updateDrawMode() {
+      const on = state.drawMode;
+      els.previewStage.classList.toggle("drawing", on);
+      els.drawModeBtn.classList.toggle("is-on", on);
+      els.drawModeBtn.setAttribute("aria-pressed", on ? "true" : "false");
+      els.drawModeBtn.textContent = on ? "手动画框：开" : "手动画框：关";
+      els.previewHint.textContent = on
+        ? "发现漏涂或识别遗漏？在预览图上按住并拖动即可手动补涂。琥珀色虚线边表示尚未写入文件，应用后消失。"
+        : "手动画框已关闭：在预览图上滑动可正常滚动页面。需要补涂时点“手动画框：关”开启，再拖动涂抹。";
+    }
+
     function updateManualControls() {
       const count = state.manualRects.length;
       const busy = state.previewBusy;
+      const stale = isSelectionStale();
       els.manualCount.textContent = `手动补涂 ${count} 处`;
       els.undoManualBtn.disabled = busy || count === 0;
       els.clearManualBtn.disabled = busy || count === 0;
       els.applyManualBtn.disabled = busy || !state.manualDirty;
       els.applyManualBtn.textContent = busy
         ? "正在更新文件…"
-        : state.manualDirty ? `应用涂黑并更新文件（${count} 处）` : "应用涂黑并更新文件";
-      els.downloadPdf.classList.toggle("is-pending", busy || state.manualDirty);
-      if (busy || state.manualDirty) els.downloadPdf.setAttribute("aria-disabled", "true");
+        : state.manualDirty
+          ? (stale ? `重新生成并写入涂黑（${count} 处）` : `应用涂黑并更新文件（${count} 处）`)
+          : "应用涂黑并更新文件";
+      els.downloadPdf.classList.toggle("is-pending", busy || state.manualDirty || stale);
+      if (busy || state.manualDirty || stale) els.downloadPdf.setAttribute("aria-disabled", "true");
       else els.downloadPdf.removeAttribute("aria-disabled");
       if (busy) {
         setPreviewStatus("正在将手动涂黑写入文件…", "warn");
+      } else if (stale) {
+        setPreviewStatus(
+          "已更改勾选，当前预览与导出文件仍是上一次选择的结果：请回到第 2 步点击“重新生成脱敏文件”，或在这里补涂后点击“重新生成并写入涂黑”。",
+          "warn"
+        );
       } else if (state.manualDirty) {
         els.previewStatus.dataset.pending = "1";
         setPreviewStatus(
@@ -1479,6 +1538,9 @@
     function attachPreviewDrawing(entry) {
       let drag = null;
       entry.canvas.addEventListener("pointerdown", (event) => {
+        // Touch devices start with drawing disabled so swiping over the
+        // preview scrolls the page; the toolbar toggle opts in to drawing.
+        if (!state.drawMode) return;
         if (event.button !== undefined && event.button !== 0) return;
         if (drag || state.previewBusy) return;
         event.preventDefault();
@@ -1759,15 +1821,23 @@
     }
 
     async function applyRedactions(options = {}) {
-      const manualUpdate = options.manualUpdate === true;
+      const requestedManual = options.manualUpdate === true;
       if (state.kind === "image") return applyImageRedactions(options);
+      // Selection changed after the output was generated: the stored preview
+      // base no longer matches the checked hits, so rebuild the auto-redacted
+      // base from the current selection instead of patching the stale file.
+      const selectionChanged = requestedManual && isSelectionStale();
+      const manualUpdate = requestedManual && !selectionChanged;
       const selectedHits = state.hits.filter((h) => h.selected);
+      const signature = selectionSignature();
       if (!manualUpdate) clearPreviewForFreshRun();
       state.previewBusy = manualUpdate;
       els.redactBtn.disabled = true;
       if (manualUpdate) {
         updateManualControls();
         setStatus("正在把手动涂黑写入 PDF…");
+      } else if (selectionChanged) {
+        setStatus("勾选已变更，正在按最新选择重新生成并写入手动涂黑…");
       } else {
         setStatus(selectedHits.length ? "正在删除文本层并处理相交像素…" : "正在清理元数据并导出…");
       }
@@ -1792,17 +1862,20 @@
         const pdfBlob = new Blob([output], { type: "application/pdf" });
         publishOutput(pdfBlob, outputName, baseName, report);
 
+        state.outputSelectionSignature = signature;
         state.appliedManualSignature = manualSignature();
         state.manualDirty = false;
         for (const entry of state.previewPages) redrawPreviewPage(entry);
         if (!manualUpdate) {
-          els.resultText.textContent = manualCount
-            ? `已处理 ${selectedHits.length} 个选中命中，并保留 ${manualCount} 处手动补涂。请在下方预览中检查效果，确认无误后下载。`
-            : selectedHits.length
-              ? `已处理 ${selectedHits.length} 个选中命中。请在下方预览中检查效果；发现漏涂可按住拖动补涂，再下载。`
-              : "已完成常见元数据清理并重新保存 PDF。可在下方预览并手动涂黑需要隐藏的区域，或返回选择命中项。";
+          els.resultText.textContent = selectionChanged
+            ? `勾选已变更，已按最新选择重新生成：处理 ${selectedHits.length} 个选中命中${manualCount ? `，并写入 ${manualCount} 处手动补涂` : ""}。请在下方预览中检查效果，确认无误后下载。`
+            : manualCount
+              ? `已处理 ${selectedHits.length} 个选中命中，并保留 ${manualCount} 处手动补涂。请在下方预览中检查效果，确认无误后下载。`
+              : selectedHits.length
+                ? `已处理 ${selectedHits.length} 个选中命中。请在下方预览中检查效果；发现漏涂可按住拖动补涂，再下载。`
+                : "已完成常见元数据清理并重新保存 PDF。可在下方预览并手动涂黑需要隐藏的区域，或返回选择命中项。";
           els.result.classList.add("show");
-          els.result.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (!requestedManual) els.result.scrollIntoView({ behavior: "smooth", block: "start" });
         } else {
           els.resultText.textContent = manualCount
             ? `已处理 ${selectedHits.length} 个选中命中，并额外手动补涂 ${manualCount} 处。可继续检查预览，确认无误后下载。`
@@ -1821,20 +1894,25 @@
       } finally {
         els.redactBtn.disabled = false;
         state.previewBusy = false;
-        updateManualControls();
+        updateSelectedCount();
         if (failureMessage) setPreviewStatus(failureMessage, "warn");
       }
     }
 
     async function applyImageRedactions(options = {}) {
-      const manualUpdate = options.manualUpdate === true;
+      const requestedManual = options.manualUpdate === true;
+      const selectionChanged = requestedManual && isSelectionStale();
+      const manualUpdate = requestedManual && !selectionChanged;
       const selectedHits = state.hits.filter((h) => h.selected);
+      const signature = selectionSignature();
       if (!manualUpdate) clearPreviewForFreshRun();
       state.previewBusy = manualUpdate;
       els.redactBtn.disabled = true;
       if (manualUpdate) {
         updateManualControls();
         setStatus("正在将手动涂黑写入图片…");
+      } else if (selectionChanged) {
+        setStatus("勾选已变更，正在按最新选择重新生成并写入手动涂黑…");
       } else {
         setStatus(selectedHits.length ? "正在涂抹图像像素并重新编码…" : "正在重新编码图片…");
       }
@@ -1863,16 +1941,19 @@
         const report = buildReport(selectedHits, outputName, manualCount);
         publishOutput(blob, outputName, baseName, report);
 
+        state.outputSelectionSignature = signature;
         state.appliedManualSignature = manualSignature();
         state.manualDirty = false;
         for (const entry of state.previewPages) redrawPreviewPage(entry);
         if (!manualUpdate) {
-          const manualNote = manualCount ? `，并保留 ${manualCount} 处手动补涂` : "";
-          els.resultText.textContent = selectedHits.length
-            ? `已处理 ${selectedHits.length} 个选中命中${manualNote}（按原图分辨率导出）。请在下方预览中检查黑色区域，确认无误后下载。`
-            : `已按原图分辨率重新编码并生成预览（不保留 EXIF 等元数据）${manualNote}。可在预览中手动涂黑需要隐藏的区域。`;
+          const manualNote = manualCount ? `，并保留（或写入）${manualCount} 处手动补涂` : "";
+          els.resultText.textContent = selectionChanged
+            ? `勾选已变更，已按最新选择重新生成：处理 ${selectedHits.length} 个选中命中${manualNote}（按原图分辨率导出）。请在下方预览中检查黑色区域，确认无误后下载。`
+            : selectedHits.length
+              ? `已处理 ${selectedHits.length} 个选中命中${manualNote}（按原图分辨率导出）。请在下方预览中检查黑色区域，确认无误后下载。`
+              : `已按原图分辨率重新编码并生成预览（不保留 EXIF 等元数据）${manualNote}。可在预览中手动涂黑需要隐藏的区域。`;
           els.result.classList.add("show");
-          els.result.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (!requestedManual) els.result.scrollIntoView({ behavior: "smooth", block: "start" });
         } else {
           els.resultText.textContent = manualCount
             ? `已处理 ${selectedHits.length} 个选中命中，并额外手动补涂 ${manualCount} 处（原图分辨率）。可继续检查预览，确认无误后下载。`
@@ -1891,7 +1972,7 @@
       } finally {
         els.redactBtn.disabled = false;
         state.previewBusy = false;
-        updateManualControls();
+        updateSelectedCount();
         if (failureMessage) setPreviewStatus(failureMessage, "warn");
       }
     }
@@ -1915,12 +1996,15 @@
       state.manualRects = [];
       state.appliedManualSignature = "[]";
       state.manualDirty = false;
+      state.outputSelectionSignature = null;
+      state.drawMode = !COARSE_POINTER;
       state.previewBusy = false;
       els.previewPages.replaceChildren();
       els.previewLoading.textContent = "正在生成预览…";
       els.previewLoading.style.display = "block";
       els.previewStatus.dataset.pending = "0";
       setPreviewStatus("");
+      updateDrawMode();
       updateManualControls();
       els.fileInput.value = "";
       els.fileMeta.classList.remove("show");
@@ -2023,6 +2107,10 @@
     els.applyManualBtn.addEventListener("click", () => {
       if (state.manualDirty && !state.previewBusy) applyRedactions({ manualUpdate: true });
     });
+    els.drawModeBtn.addEventListener("click", () => {
+      state.drawMode = !state.drawMode;
+      updateDrawMode();
+    });
     els.undoManualBtn.addEventListener("click", () => {
       if (state.previewBusy) return;
       const removed = state.manualRects.pop();
@@ -2038,10 +2126,14 @@
       for (const entry of state.previewPages) redrawPreviewPage(entry);
     });
     els.downloadPdf.addEventListener("click", (event) => {
-      if (state.previewBusy || state.manualDirty) {
+      if (state.previewBusy || state.manualDirty || isSelectionStale()) {
         event.preventDefault();
         setPreviewStatus(
-          state.previewBusy ? "正在更新文件，请稍候再下载。" : "请先点击“应用涂黑并更新文件”，再下载。",
+          state.previewBusy
+            ? "正在更新文件，请稍候再下载。"
+            : isSelectionStale()
+              ? "勾选已变更，当前文件仍是上一次选择的结果：请先重新生成脱敏文件，再下载。"
+              : "请先点击“应用涂黑并更新文件”，再下载。",
           "warn"
         );
       }
@@ -2053,6 +2145,7 @@
       ocrWorkerPromise = null;
     });
 
+    updateDrawMode();
     updateSelectedCount();
     updateManualControls();
   </script>

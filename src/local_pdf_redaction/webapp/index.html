@@ -311,7 +311,10 @@ $('analyze').addEventListener('click', async ()=>{
   if(!rules.length && !keywords.trim()){ status('请至少选择一个规则或填写关键词。','err'); return; }
   const fd=new FormData();
   fd.append('file',state.file);
-  rules.forEach(r=>fd.append('rules',r));
+  // Always send the rules field (empty string when every box is unchecked),
+  // so keyword-only runs stay keyword-only instead of falling back to the
+  // server's default rule set.
+  fd.append('rules',rules.join(','));
   fd.append('keywords',keywords);
   fd.append('ocr',$('ocr').checked || state.kind==='image');
   fd.append('ocrLang',$('ocrLang').value);

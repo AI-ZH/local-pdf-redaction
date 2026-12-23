@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 from dataclasses import dataclass, field
@@ -218,13 +219,42 @@ def _page_text_and_word_spans(
     return _words_to_text_and_spans(_extract_words(page))
 
 
+# Raster images are wrapped onto a PDF page whose size in points equals the
+# source pixel grid (1 px = 1 pt). Rendering such a page at the requested OCR
+# DPI upscales the bitmap instead of adding real detail (300 DPI is ~4.2x per
+# axis, ~17x the pixels), which burns memory and time on large phone photos.
+# Image inputs therefore render at most ~2x the source grid and always stay
+# within a fixed pixel budget. Text PDF pages keep the requested DPI.
+IMAGE_OCR_MAX_UPSCALE = 2.0
+IMAGE_OCR_MAX_SIDE = 4096
+IMAGE_OCR_MAX_PIXELS = 12_000_000
+IMAGE_OCR_MIN_DPI = 24
+
+
+def image_ocr_dpi(pixel_size: tuple[int, int] | None, requested_dpi: int) -> int:
+    """Return the effective OCR DPI used to render a raster-image input."""
+    if not pixel_size:
+        return requested_dpi
+    px_width, px_height = pixel_size
+    if px_width <= 0 or px_height <= 0:
+        return requested_dpi
+    scale = requested_dpi / 72.0
+    scale = min(scale, IMAGE_OCR_MAX_UPSCALE)
+    scale = min(scale, IMAGE_OCR_MAX_SIDE / max(px_width, px_height))
+    scale = min(scale, math.sqrt(IMAGE_OCR_MAX_PIXELS / (px_width * px_height)))
+    dpi = int(round(scale * 72))
+    return max(IMAGE_OCR_MIN_DPI, min(requested_dpi, dpi))
+
+
 def _ocr_text_and_word_spans(
     page: pymupdf.Page,
     language: str,
     dpi: int,
 ) -> tuple[str, list[tuple[int, int, pymupdf.Rect]]]:
     """Run OCR and return recognized words with PDF-point coordinates."""
-    if dpi < 72 or dpi > 600:
+    # The public OCR DPI option is validated to 72..600 by the CLI/web entry
+    # points. Image inputs may pass a lower effective DPI (see image_ocr_dpi).
+    if dpi < IMAGE_OCR_MIN_DPI or dpi > 600:
         raise OCRError("OCR DPI must be between 72 and 600")
 
     available = ocr_languages()
@@ -334,6 +364,7 @@ def analyze_document(
     ocr_dpi: int = 300,
     ocr_all_pages: bool = False,
     image_input: bool = False,
+    image_pixel_size: tuple[int, int] | None = None,
 ) -> ScanResult:
     if doc.needs_pass:
         raise EncryptedPDFError("encrypted PDF")
@@ -361,8 +392,13 @@ def analyze_document(
         used_ocr = False
 
         if ocr_enabled and (ocr_all_pages or is_scanned or image_input):
+            page_dpi = (
+                image_ocr_dpi(image_pixel_size, ocr_dpi)
+                if image_input
+                else ocr_dpi
+            )
             text, spans = _ocr_text_and_word_spans(
-                page, ocr_language, ocr_dpi
+                page, ocr_language, page_dpi
             )
             used_ocr = True
         else:
@@ -722,6 +758,7 @@ def scan_pdf(
             ocr_dpi=ocr_dpi,
             ocr_all_pages=ocr_all_pages,
             image_input=opened.is_image,
+            image_pixel_size=opened.pixel_size,
         )
         return build_report(input_path, result, rules, language=language)
     except (EncryptedPDFError, OCRError):
@@ -760,6 +797,7 @@ def redact_pdf(
             ocr_dpi=ocr_dpi,
             ocr_all_pages=ocr_all_pages,
             image_input=opened.is_image,
+            image_pixel_size=opened.pixel_size,
         )
         residual = apply_redactions_and_cleanup(
             doc,

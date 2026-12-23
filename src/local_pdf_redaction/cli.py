@@ -178,7 +178,12 @@ def _print_warnings(
 BATCH_EXTENSIONS = {".pdf", *IMAGE_INPUT_EXTENSIONS}
 
 
-def _collect_batch_files(root: Path, recursive: bool) -> list[Path]:
+def _collect_batch_files(
+    root: Path,
+    recursive: bool,
+    exclude_dirs: list[Path] | None = None,
+) -> list[Path]:
+    excluded = [Path(item).resolve() for item in (exclude_dirs or [])]
     iterator = root.rglob("*") if recursive else root.iterdir()
     files: list[Path] = []
     for candidate in iterator:
@@ -189,6 +194,15 @@ def _collect_batch_files(root: Path, recursive: bool) -> list[Path]:
             continue
         if candidate.suffix.lower() not in BATCH_EXTENSIONS:
             continue
+        # Never re-process our own outputs: an output directory placed inside
+        # the input directory (or a previous run's files) would otherwise be
+        # redacted again on the next run, producing *.redacted.redacted.pdf.
+        if ".redacted." in candidate.name.lower():
+            continue
+        if excluded:
+            resolved = candidate.resolve()
+            if any(resolved == folder or folder in resolved.parents for folder in excluded):
+                continue
         files.append(candidate)
     files.sort(key=lambda item: item.relative_to(root).as_posix().lower())
     return files
@@ -203,7 +217,14 @@ def _run_batch(
 ) -> int:
     """Redact every supported PDF/image in a directory, continuing on errors."""
 
-    files = _collect_batch_files(root, bool(args.recursive))
+    # Exclude the output/report directories before deciding what to process,
+    # so an output folder inside the input tree is never treated as input.
+    excluded_dirs: list[Path] = []
+    if args.output:
+        excluded_dirs.append(Path(args.output).expanduser().resolve())
+    if args.report:
+        excluded_dirs.append(Path(args.report).expanduser().resolve())
+    files = _collect_batch_files(root, bool(args.recursive), excluded_dirs)
     if not files:
         print(translator.get("msg_batch_empty"), file=sys.stderr)
         return 2

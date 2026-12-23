@@ -40,6 +40,7 @@ from .redactor import (
     _merge_rects,
     _ocr_text_and_word_spans,
     _page_text_and_word_spans,
+    image_ocr_dpi,
     _rects_for_span,
     apply_redactions_and_cleanup,
     looks_like_scanned_page,
@@ -159,9 +160,13 @@ def parse_multipart(body: bytes, content_type: str) -> tuple[dict[str, list[str]
 
 
 def _rules_from_fields(fields: dict[str, list[str]]) -> list[str]:
-    requested = fields.get("rules", [])
-    if not requested:
+    # A missing "rules" field keeps the historic default (clients that only
+    # send a file). A present-but-empty field means the caller explicitly
+    # deselected every rule (for example when only custom keywords are used),
+    # so it must stay empty instead of silently falling back to defaults.
+    if "rules" not in fields:
         return list(DEFAULT_RULES)
+    requested = fields.get("rules", [])
 
     rules: list[str] = []
     for item in requested:
@@ -176,6 +181,20 @@ def _rules_from_fields(fields: dict[str, list[str]]) -> list[str]:
     if unknown:
         raise ValueError(f"不支持的规则: {', '.join(unknown)}")
     return list(dict.fromkeys(rules))
+
+
+def _group_key_for_match(match: Any) -> tuple[str, str]:
+    """Key used to collapse identical hits in the confirmation list.
+
+    Keyword matching is case-insensitive, so one typed keyword can match
+    "alpha", "Alpha" and "ALPHA". Group those under the normalized typed
+    keyword instead of splitting them by the source casing. Every other rule
+    still groups by the exact matched value so two different values sharing a
+    mask never collapse into one row.
+    """
+    if match.rule == KEYWORD and match.keyword:
+        return (match.rule, match.keyword.lower())
+    return (match.rule, match.value)
 
 
 def _split_keywords(raw: str) -> list[str]:
@@ -267,7 +286,12 @@ def analyze_pdf_bytes(
             used_ocr = False
 
             if ocr_effective and (ocr_all_pages or is_scanned or image_input):
-                text, spans = _ocr_text_and_word_spans(page, ocr_language, ocr_dpi)
+                page_dpi = (
+                    image_ocr_dpi(opened.pixel_size, ocr_dpi)
+                    if image_input
+                    else ocr_dpi
+                )
+                text, spans = _ocr_text_and_word_spans(page, ocr_language, page_dpi)
                 used_ocr = True
             else:
                 text, spans = native_text, native_spans
@@ -280,7 +304,7 @@ def analyze_pdf_bytes(
                 rects = _merge_rects(_rects_for_span(spans, match.start, match.end))
                 if not rects:
                     continue
-                exact_key = (match.rule, match.value)
+                exact_key = _group_key_for_match(match)
                 group_key = group_ids.get(exact_key)
                 if group_key is None:
                     group_key = f"g{len(group_ids) + 1}"
@@ -785,6 +809,8 @@ def make_handler(
             rules = _rules_from_fields(fields)
             keyword_field = fields.get("keywords") or [""]
             keywords = _split_keywords(keyword_field[0])
+            if not rules and not keywords:
+                raise ValueError("请至少选择一个识别规则或填写关键词")
             ocr = _as_bool((fields.get("ocr") or ["false"])[0])
             ocr_all_pages = _as_bool((fields.get("ocrAllPages") or ["false"])[0])
             ocr_language = (fields.get("ocrLang") or ["eng"])[0] or "eng"
